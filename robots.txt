@@ -1,0 +1,14 @@
+# Noted — noted.noted.workers.dev
+# Policy: todos os crawlers permitidos (busca + IA + treino).
+# Visibilidade em IA é o objetivo do produto:
+#   search bots (Googlebot, Bingbot/Copilot, OAI-SearchBot/ChatGPT,
+#   Claude-SearchBot, PerplexityBot, Applebot) -> allow
+#   training bots (GPTBot, ClaudeBot) -> allow (marca no treino dos modelos)
+# Para restringir apenas treino: adicione um bloco "User-agent: GPTBot" com
+# "Disallow: /" (idem ClaudeBot) — decisão de política do dono do site.
+# Conferido 2026-12-18: todos os bots 200 no servidor (Worker/Cloudflare sem bloqueio por UA).
+
+User-agent: *
+Allow: /
+
+Sitemap: https://noted.noted.workers.dev/sitemap.xml
