@@ -1,8 +1,69 @@
-/* noted — assets + /p/<slug> + /sitemap.xml + scheduled (collector sob demanda, sem cron) */
+/* noted — assets + /p/<slug> (SSR: HTML completo, zero JS) + /sitemap.xml + scheduled (collector sob demanda, sem cron) */
 const COLLECT_URL = "https://yrpxhpnorjwzffnlhtqo.supabase.co/functions/v1/collect-rankings";
 const SUPABASE_URL = "https://yrpxhpnorjwzffnlhtqo.supabase.co";
 // publishable key (mesma do pub.html) — RLS expõe só conteúdo publicado
 const SUPABASE_KEY = "sb_publishable_j7XBhGE5zmDSbYAzadyuhw_Wz4KGpO7";
+
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* markdown mínimo — mesmo render do pub.js: ## e parágrafos, sempre escapado */
+const md = (s) =>
+  String(s || "")
+    .split(/\n{2,}/)
+    .map((b) => {
+      b = b.trim();
+      if (!b) return "";
+      if (/^# /.test(b)) return "";
+      if (/^## /.test(b)) return "<h2>" + esc(b.slice(3)) + "</h2>";
+      return "<p>" + esc(b).replace(/\n/g, "<br>") + "</p>";
+    })
+    .join("");
+const fmtDate = (iso) => new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+
+/* /p/<slug> renderizado no servidor: página completa SEM JS — visível p/ todos os crawlers de IA
+   (estudo A12: ChatGPT, Claude, Bing, Perplexity, Meta e Amazon falham com conteúdo injetado via JS) */
+function renderPub(c, u) {
+  const url = u.origin + "/p/" + c.slug;
+  const title = c.title || "noted.";
+  const published = new Date(c.created_at || new Date().toISOString());
+  const modified = new Date(c.updated_at || c.created_at || published);
+  const byline = "Published " + fmtDate(published) + (modified.getTime() !== published.getTime() ? " · Updated " + fmtDate(modified) : "");
+  const jsonld = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: title,
+    description: c.meta_desc || "",
+    datePublished: published.toISOString(),
+    dateModified: modified.toISOString(),
+    mainEntityOfPage: url,
+    author: { "@type": "Organization", name: "Noted", url: u.origin + "/" },
+    publisher: { "@type": "Organization", name: "Noted" },
+  });
+  return (
+    '<!doctype html>\n<html lang="en" translate="no">\n<head>\n<meta charset="utf-8">\n' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">\n' +
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'self\' https://fonts.googleapis.com; font-src \'self\' data: https://fonts.gstatic.com; img-src \'self\' data:; base-uri \'none\'; frame-ancestors \'none\'">\n' +
+    "<title>" + esc(title) + " — Noted</title>\n" +
+    '<meta name="description" content="' + esc(c.meta_desc || "") + '">\n' +
+    '<link rel="canonical" href="' + url + '">\n' +
+    '<meta property="og:type" content="article">\n<meta property="og:site_name" content="Noted">\n' +
+    '<meta property="og:title" content="' + esc(title) + '">\n<meta property="og:description" content="' + esc(c.meta_desc || "") + '">\n' +
+    '<meta property="og:url" content="' + url + '">\n<meta property="og:image" content="' + u.origin + '/og.png">\n' +
+    '<meta name="twitter:card" content="summary_large_image">\n' +
+    '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 64 64\'%3E%3Crect width=\'64\' height=\'64\' rx=\'14\' fill=\'%23ffffff\'/%3E%3Ctext x=\'12\' y=\'47\' font-family=\'Georgia,serif\' font-size=\'42\' font-weight=\'600\' fill=\'%2317456e\'%3En%3C/text%3E%3Ccircle cx=\'50\' cy=\'43\' r=\'5.5\' fill=\'%23C8FF00\'/%3E%3C/svg%3E">\n' +
+    '<meta name="theme-color" content="#ffffff">\n' +
+    '<link rel="preconnect" href="https://fonts.googleapis.com">\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n' +
+    '<link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400&family=Montserrat:wght@700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">\n' +
+    '<link rel="stylesheet" href="/assets/pub.css">\n' +
+    '<script type="application/ld+json">' + jsonld + "</script>\n" +
+    "</head>\n<body>\n" +
+    '<header><div class="wrap top">\n  <a class="wordmark" href="/">noted<i></i></a>\n  <a class="back" href="/">&larr; site</a>\n</div></header>\n' +
+    '<main><div class="wrap" id="doc">\n  <p class="eyebrow">Noted · Published</p>\n  <h1>' + esc(title) + "</h1>\n" +
+    '  <p class="byline">' + esc(byline) + "</p>\n" +
+    "  <div class=\"article\">" + md(c.body_md) + "</div>\n</div></main>\n" +
+    '<footer><div class="wrap ft">\n  <span>noted. — We make sure the AI cites you.</span>\n  <a href="/#contact">Get your Answer Report →</a>\n</div></footer>\n' +
+    "</body>\n</html>"
+  );
+}
 
 export default {
   async fetch(request, env) {
@@ -38,7 +99,24 @@ export default {
     }
     const m = u.pathname.match(/^\/p\/([^\/]+)\/?$/);
     if (m && m[1].indexOf("..") === -1) {
-      // "pub" (URL limpa) e não "pub.html": assets faz 307 .html→sem extensão, o que mudaria a URL do cliente
+      const slug = decodeURIComponent(m[1]);
+      // SSR: busca a peça (RLS só devolve published) e responde HTML completo, sem JS
+      try {
+        const r = await fetch(
+          SUPABASE_URL + "/rest/v1/contents?select=title,slug,meta_desc,body_md,created_at,updated_at&slug=eq." + encodeURIComponent(slug) + "&limit=1",
+          { headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY } },
+        );
+        if (r.ok) {
+          const rows = await r.json();
+          if (rows.length) {
+            return new Response(renderPub(rows[0], u), {
+              headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },
+            });
+          }
+        }
+      } catch (e) {
+        /* Supabase fora do ar → fallback: pub.html com JS (browser) */
+      }
       return env.ASSETS.fetch(new Request(u.origin + "/pub", request));
     }
     return env.ASSETS.fetch(request);
