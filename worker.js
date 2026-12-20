@@ -5,6 +5,14 @@ const SUPABASE_URL = "https://yrpxhpnorjwzffnlhtqo.supabase.co";
 const SUPABASE_KEY = "sb_publishable_j7XBhGE5zmDSbYAzadyuhw_Wz4KGpO7";
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* frame-ancestors s/ meta CSP (inválido lá) → header HTTP em toda resposta HTML */
+function withSecurity(res) {
+  const out = new Response(res.body, res);
+  out.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  out.headers.set("X-Content-Type-Options", "nosniff");
+  out.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  return out;
+}
 /* markdown mínimo — mesmo render do pub.js: ## e parágrafos, sempre escapado */
 const md = (s) =>
   String(s || "")
@@ -109,16 +117,18 @@ export default {
         if (r.ok) {
           const rows = await r.json();
           if (rows.length) {
-            return new Response(renderPub(rows[0], u), {
-              headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },
-            });
+            return withSecurity(
+              new Response(renderPub(rows[0], u), {
+                headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },
+              })
+            );
           }
         }
       } catch (e) {
         /* Supabase fora do ar → fallback: pub.html com JS (browser) */
       }
-      return env.ASSETS.fetch(new Request(u.origin + "/pub", request));
+      return withSecurity(await env.ASSETS.fetch(new Request(u.origin + "/pub", request)));
     }
-    return env.ASSETS.fetch(request);
+    return withSecurity(await env.ASSETS.fetch(request));
   }
 };

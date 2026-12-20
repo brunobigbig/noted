@@ -82,7 +82,7 @@ var sb = null;
 try { sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true } }); }
 catch(e){ sb = null; }
 
-var state = { user:null, profiles:[], profile:null, reports:[], view:"overview", filter:"all", search:"", repAnswers:null, rankings:null };
+var state = { user:null, profiles:[], profile:null, reports:[], view:"pulse", filter:"all", search:"", repAnswers:null, rankings:null, pulse:{ nbi:[], runs:[], mentions:[], alerts:[], sources:[] }, sweep:{ running:false, i:0, n:0, done:0, failed:0, cur:"" } };
 
 /* ---------- auth views ---------- */
 function showLogin(){
@@ -154,6 +154,7 @@ function setProfile(p){
   state.profile = p;
   state.repAnswers = null;
   state.rankings = null;
+  state.pulse = { nbi:[], runs:[], mentions:[], alerts:[], sources:[] };
   loadReports();
 }
 function loadReports(){
@@ -178,9 +179,136 @@ function loadRepExtras(){
     if(state.view === "overview") render("overview");
     else if(state.view === "keywords") render("keywords");
   }).catch(function(){});
+  loadPulseData(); /* B4: dados do Pulso (fire-and-forget, re-renderiza a view atual quando chegar) */
 }
 function loadAnswers(reportId){
   return sb.from("report_answers").select("*").eq("report_id", reportId).order("question_order", { ascending: true }).order("engine", { ascending: true });
+}
+
+/* ---------- B4: dados do Pulso (5 queries paralelas) ---------- */
+function loadPulseData(){
+  if(!state.profile) return;
+  var pid = state.profile.id;
+  var d90 = new Date(Date.now() - 90 * 864e5).toISOString();
+  Promise.all([
+    sb.from("nbi_snapshots").select("*").eq("profile_id", pid).order("created_at", { ascending: true }).limit(40),
+    sb.from("scan_runs").select("*").eq("profile_id", pid).order("created_at", { ascending: false }).limit(12),
+    sb.from("mentions_news").select("*").eq("profile_id", pid).gte("published_at", d90).order("published_at", { ascending: false }).limit(250),
+    sb.from("alerts").select("*").eq("profile_id", pid).order("created_at", { ascending: false }).limit(50),
+    sb.from("source_profiles").select("*").eq("profile_id", pid)
+  ]).then(function(rs){
+    state.pulse = { nbi: rs[0].data || [], runs: rs[1].data || [], mentions: rs[2].data || [], alerts: rs[3].data || [], sources: rs[4].data || [] };
+    if(state.view === "pulse") render("pulse");
+    else if(state.view === "mentions") render("mentions");
+    else if(state.view === "alerts") render("alerts");
+    else if(state.view === "radar") render("radar");
+  }).catch(function(){});
+}
+function fmtDT(iso){
+  if(!iso) return "—";
+  var d = new Date(iso);
+  var p = function(n){ return (n < 10 ? "0" : "") + n; };
+  return p(d.getDate()) + "/" + p(d.getMonth() + 1) + " · " + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+function relTime(iso){
+  if(!iso) return "—";
+  var s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if(s < 90) return t("pulse_now");
+  if(s < 3600) return Math.round(s / 60) + " " + t("pulse_m");
+  if(s < 86400) return Math.round(s / 3600) + " " + t("pulse_h");
+  return Math.round(s / 86400) + " " + t("pulse_d");
+}
+
+/* ---------- B4: Chart.js (auto-hospedado, tema do portal) ---------- */
+var charts = {};
+function tipStyle(){
+  return { backgroundColor: "#0d0d1a", borderColor: "rgba(242,243,245,.28)", borderWidth: 1, padding: 10, displayColors: false, titleColor: "#F2F3F5", bodyColor: "#A6ACB6" };
+}
+function chartEl(id){
+  if(charts[id]){ charts[id].destroy(); delete charts[id]; }
+  return document.getElementById(id);
+}
+function drawGauge(id, val){
+  var el = chartEl(id); if(!el || !window.Chart) return;
+  var v = (val == null ? 0 : val);
+  var col = val == null ? "rgba(242,243,245,.15)" : (v < 40 ? "#f43f5e" : (v < 60 ? "#f59e0b" : "#C8FF00"));
+  charts[id] = new Chart(el, {
+    type: "doughnut",
+    data: { labels: ["NBI", ""], datasets: [{ data: [v, 100 - v], backgroundColor: [col, "rgba(242,243,245,.07)"], borderWidth: 0, borderRadius: 6 }] },
+    options: { rotation: -90, circumference: 180, cutout: "76%", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { enabled: false } }, animation: { duration: 800, easing: "easeOutQuart" } }
+  });
+}
+function drawLine(id, pts){
+  var el = chartEl(id); if(!el || !window.Chart) return;
+  charts[id] = new Chart(el, {
+    type: "line",
+    data: { labels: pts.map(function(p){ return fmtDT(p.created_at); }), datasets: [{ data: pts.map(function(p){ return p.nbi; }), borderColor: "#C8FF00", backgroundColor: "rgba(200,255,0,.10)", fill: true, tension: .35, borderWidth: 2, pointRadius: 2.5, pointBackgroundColor: "#C8FF00" }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tipStyle() }, scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6 } }, y: { min: 0, max: 100, ticks: { stepSize: 25 }, grid: { color: "rgba(242,243,245,.06)" } } } }
+  });
+}
+function drawBars(id, labels, values, colors){
+  var el = chartEl(id); if(!el || !window.Chart) return;
+  charts[id] = new Chart(el, {
+    type: "bar",
+    data: { labels: labels, datasets: [{ data: values, backgroundColor: colors || "rgba(200,255,0,.75)", borderRadius: 4, barThickness: 18 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tipStyle() }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: "rgba(242,243,245,.06)" } } } }
+  });
+}
+function drawBarsH(id, labels, values){
+  var el = chartEl(id); if(!el || !window.Chart) return;
+  charts[id] = new Chart(el, {
+    type: "bar",
+    data: { labels: labels, datasets: [{ data: values, backgroundColor: "rgba(200,255,0,.75)", borderRadius: 4, barThickness: 14 }] },
+    options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tipStyle() }, scales: { x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: "rgba(242,243,245,.06)" } }, y: { grid: { display: false } } } }
+  });
+}
+function drawDonut(id, labels, values, colors){
+  var el = chartEl(id); if(!el || !window.Chart) return;
+  charts[id] = new Chart(el, {
+    type: "doughnut",
+    data: { labels: labels, datasets: [{ data: values, backgroundColor: colors, borderColor: "#1a1a2e", borderWidth: 3 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: "62%", plugins: { legend: { position: "bottom", labels: { boxWidth: 10, padding: 14, usePointStyle: true } }, tooltip: tipStyle() } }
+  });
+}
+
+/* ---------- B4: varredura sob demanda (perfil + 4 concorrentes, gap 6.5s p/ GDELT) ---------- */
+function runSweep(){
+  var s = state.sweep;
+  if(s.running || !state.profile || !state.user) return;
+  var p = state.profile;
+  var ents = [p.name].concat(p.competitors || []).slice(0, 5);
+  s.running = true; s.i = 0; s.n = ents.length; s.done = 0; s.failed = 0; s.cur = ents[0];
+  updateSweepUI();
+  (function next(i){
+    if(i >= ents.length){
+      s.running = false; s.cur = "";
+      var failed = s.failed;
+      toast(failed ? t("pulse_done_err") : t("pulse_done"));
+      loadPulseData();
+      return;
+    }
+    s.i = i + 1; s.cur = ents[i];
+    updateSweepUI();
+    sb.functions.invoke("collect-news", { body: { profile_id: p.id, entity: ents[i] } })
+      .then(function(r){ if(r.data && r.data.ok) s.done++; else s.failed++; })
+      .catch(function(){ s.failed++; })
+      .then(function(){
+        setTimeout(function(){ next(i + 1); }, 6500);
+      });
+  })(0);
+}
+function updateSweepUI(){
+  var zone = $("#sweepZone"); if(!zone) return;
+  var s = state.sweep;
+  if(!s.running){
+    zone.innerHTML = '<button class="btn btn-hl" id="sweepBtn" type="button">' + esc(t("pulse_sweep")) + '</button>';
+    $("#sweepBtn").addEventListener("click", runSweep);
+    return;
+  }
+  var pct = s.n ? Math.round((s.i / s.n) * 100) : 0;
+  zone.innerHTML = '<div class="sweep-box"><div class="sweep-top"><b>' + esc(t("pulse_sweeping")) + ' ' + s.i + '/' + s.n + '</b><span class="mono sw-ent">' + esc(s.cur) + '</span></div><div class="sweep-bar"><i id="sweepBar"></i></div></div>';
+  var bar = $("#sweepBar");
+  if(bar) bar.style.setProperty("--sp", pct + "%");
 }
 
 /* ---------- sparkline ---------- */
@@ -239,7 +367,11 @@ function render(kind){
       '<div class="card empty"><h3>' + esc(t("ov_no_t")) + '</h3><p>' + esc(t("ov_no_d")) + '</p></div>';
     return;
   }
-  if(kind === "overview") renderOverview(m);
+  if(kind === "pulse") renderPulse(m);
+  else if(kind === "mentions") renderMentions(m);
+  else if(kind === "alerts") renderAlerts(m);
+  else if(kind === "radar") renderRadar(m);
+  else if(kind === "overview") renderOverview(m);
   else if(kind === "report") renderReport(m);
   else if(kind === "keywords") renderKeywords(m);
   else if(kind === "content") renderContent(m);
@@ -537,6 +669,257 @@ function createDraft(){
   }).catch(function(){ toast(t("err_generic")); });
 }
 
+/* ---------- B4: views do Pulso ---------- */
+function liveRow(on, label, meta){
+  return '<div class="live-row"><i class="live-dot' + (on ? " on" : "") + '"></i><div class="live-txt"><b>' + esc(label) + '</b><span>' + esc(meta) + '</span></div></div>';
+}
+function rankData(){
+  var p = state.profile; if(!p) return [];
+  var names = [p.name].concat(p.competitors || []).slice(0, 5);
+  var out = [];
+  names.forEach(function(n, i){
+    var c = 0;
+    (state.pulse.mentions || []).forEach(function(x){ if(x.entity === n) c++; });
+    out.push({ label: n, n: c, me: i === 0 });
+  });
+  return out.some(function(x){ return x.n > 0; }) ? out : [];
+}
+function renderPulse(m){
+  setCrumb(t("nav_pulse"));
+  head(m, t("pulse_title"), t("pulse_sub"));
+  var P = state.pulse;
+  var last = P.nbi.length ? P.nbi[P.nbi.length - 1] : null;
+  var lastRun = P.runs.length ? P.runs[0] : null;
+  var unread = P.alerts.filter(function(a){ return a.status === "unread"; }).length;
+  m.innerHTML += '<div class="kpis">' +
+    '<div class="kpi rv"><p class="l">' + esc(t("pulse_kpi_nbi")) + '</p><div class="v ' + (last ? "text-lime" : "") + '">' + (last ? esc(last.nbi) : "—") + '<small>/100</small></div><span class="d delta-flat">' + esc(t("pulse_nbi_l")) + '</span></div>' +
+    '<div class="kpi rv"><p class="l">' + esc(t("pulse_kpi_arts")) + '</p><div class="v">' + P.mentions.length + '</div><span class="d delta-flat">GDELT · 90d</span></div>' +
+    '<div class="kpi rv"><p class="l">' + esc(t("pulse_kpi_alerts")) + '</p><div class="v">' + unread + '</div><span class="d delta-flat">' + (P.alerts.length ? P.alerts.length + " total" : "—") + '</span></div>' +
+    '<div class="kpi rv"><p class="l">' + esc(t("pulse_kpi_last")) + '</p><div class="v">' + (lastRun ? esc(relTime(lastRun.created_at)) : "—") + '</div><span class="d delta-flat">' + (lastRun ? esc(lastRun.source) + " · " + lastRun.items + " " + t("pulse_items") : "—") + '</span></div>' +
+  '</div>';
+  if(!last && !lastRun){
+    m.innerHTML += '<div class="card empty rv"><h3>' + esc(t("pulse_none")) + '</h3><p>' + esc(t("pulse_none_d")) + '</p><div id="sweepZone" class="sweep-zone"></div></div>';
+    updateSweepUI();
+    return;
+  }
+  var pil = last ? [["ai_vis", t("pulse_p_ai")], ["web", t("pulse_p_web")], ["sentiment", t("pulse_p_sent")], ["trend", t("pulse_p_trend")]] : [];
+  m.innerHTML += '<div class="ov-grid">' +
+    '<div class="card rv">' +
+      '<p class="eyebrow">' + esc(t("pulse_nbi")) + ' · ' + esc(t("pulse_nbi_l")) + '</p>' +
+      '<div class="gauge-wrap"><canvas id="nbiGauge"></canvas><div class="gauge-c"><b>' + (last ? esc(last.nbi) : "—") + '</b><span>' + esc(t("pulse_nbi")) + '</span></div></div>' +
+      '<div class="pillars">' + pil.map(function(x){
+        var v = last ? Math.max(0, Math.min(100, Math.round(last[x[0]] || 0))) : 0;
+        return '<div class="pillar"><div class="row"><b>' + esc(x[1]) + '</b><span><b class="v">' + v + '</b>/100</span></div><i class="bar" data-v="' + v + '"><i></i></i></div>';
+      }).join("") + '</div>' +
+      '<details class="signals"><summary>' + esc(t("pulse_signals")) + '</summary><p>' + esc(t("pulse_signals_d")) + '</p></details>' +
+    '</div>' +
+    '<div class="card rv">' +
+      '<p class="eyebrow">' + esc(t("pulse_live")) + '</p>' +
+      liveRow(true, t("pulse_gdelt"), lastRun ? (lastRun.items + " " + t("pulse_items") + " · " + relTime(lastRun.created_at)) : "—") +
+      liveRow(state.reports.length > 0, t("pulse_ai"), state.reports.length ? fmtDate(state.reports[0].created_at) : "—") +
+      liveRow((state.rankings || []).length > 0, t("pulse_kw"), (state.rankings || []).length ? ((state.rankings || []).length + " " + t("pulse_items")) : "—") +
+      '<div id="sweepZone" class="sweep-zone"></div>' +
+      '<p class="eyebrow ey-gap">' + esc(t("pulse_runs")) + '</p>' +
+      P.runs.slice(0, 5).map(function(r){
+        return '<div class="run-row"><div><span class="n">' + r.items + ' ' + esc(t("pulse_items")) + '</span> <span class="d">' + esc(fmtDT(r.created_at)) + ' · ' + esc(r.entity) + ' · ' + esc(r.source) + '</span></div>' + (r.error ? '<span class="d delta-dn" title="' + esc(r.error) + '">' + esc(t("pulse_err")) + '</span>' : '<span class="d delta-up">OK</span>') + '</div>';
+      }).join("") +
+    '</div>' +
+  '</div>';
+  var rank = rankData();
+  m.innerHTML += '<div class="ov-grid mt-md">' +
+    '<div class="card rv"><p class="eyebrow">' + esc(t("pulse_hist")) + '</p>' +
+      (P.nbi.length >= 2 ? '<div class="chart-box"><canvas id="nbiHist"></canvas></div>' : '<div class="empty-sm"><p>' + esc(t("pulse_hist_empty")) + '</p></div>') +
+    '</div>' +
+    '<div class="card rv"><p class="eyebrow">' + esc(t("pulse_rank")) + ' <span class="ey-sub">' + esc(t("pulse_rank_d")) + '</span></p>' +
+      (rank.length ? '<div class="chart-box"><canvas id="rankBars"></canvas></div>' : '<div class="empty-sm"><p>' + esc(t("pulse_hist_empty")) + '</p></div>') +
+    '</div>' +
+  '</div>';
+  if(P.alerts.length){
+    m.innerHTML += '<div class="card rv mt-md"><div class="card-head"><p class="eyebrow">' + esc(t("pulse_alerts")) + '</p><a href="#" data-goto="alerts">' + esc(t("pulse_see_all")) + '</a></div>' +
+      P.alerts.slice(0, 4).map(alertRow).join("") + '</div>';
+  }
+  var go = m.querySelector("[data-goto]");
+  if(go) go.addEventListener("click", function(ev){ ev.preventDefault(); setNav("alerts"); });
+  drawGauge("nbiGauge", last ? last.nbi : null);
+  if(P.nbi.length >= 2) drawLine("nbiHist", P.nbi.slice(-24));
+  if(rank.length) drawBars("rankBars", rank.map(function(x){ return x.label.length > 16 ? x.label.slice(0, 15) + "…" : x.label; }), rank.map(function(x){ return x.n; }), rank.map(function(x){ return x.me ? "#C8FF00" : "rgba(242,243,245,.22)"; }));
+  alertActs(m);
+  updateSweepUI();
+}
+function feedRows(){
+  var p = state.profile;
+  var out = [];
+  (state.pulse.mentions || []).forEach(function(x){
+    if(p && x.entity !== p.name) return; /* menções = só sobre você; concorrentes vão no ranking */
+    out.push({ kind: "news", sent: x.sentiment || "neu", tone: x.tone, when: x.published_at ? new Date(x.published_at).getTime() : null, title: x.title, sub: x.domain, url: x.url, src: x.source === "gnews" ? "m_gnews" : "m_gdelt" });
+  });
+  (state.repAnswers || []).forEach(function(a){
+    if(!a.mentioned) return;
+    out.push({ kind: "ai", sent: /neg|cold/i.test(a.sentiment || "") ? "neg" : (/warm|pos/i.test(a.sentiment || "") ? "pos" : "neu"), tone: null, when: null, title: a.question, sub: a.engine, url: a.screenshot || null, src: "m_ai" });
+  });
+  out.sort(function(a, b){ return (b.when || 0) - (a.when || 0); });
+  return out;
+}
+function fillFeed(f){
+  var box = $("#mFeed"); if(!box) return;
+  var rows = feedRows().filter(function(x){ return f === "all" || x.sent === f; });
+  if(!rows.length){ box.innerHTML = '<div class="empty"><p>' + esc(t("m_empty")) + '</p></div>'; return; }
+  box.innerHTML = rows.map(function(x){
+    var sb2 = x.sent === "pos" ? "b-ok" : x.sent === "neg" ? "b-err" : "b";
+    var title = x.url ? '<a class="f-title" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>' : '<span class="f-title">' + esc(x.title) + '</span>';
+    return '<div class="feed-row"><span class="f-when">' + (x.when ? esc(fmtDT(new Date(x.when).toISOString())) : "—") + '</span><div class="f-body">' + title + '<span class="f-dom">' + esc(x.sub) + '</span></div><span class="f-tags"><span class="b ' + sb2 + '">' + esc(x.sent.toUpperCase()) + '</span><span class="b b-src">' + esc(t(x.src)) + '</span></span></div>';
+  }).join("");
+}
+function exportMentions(){
+  var rows = [["date", "title", "domain", "source", "tone", "sentiment", "url"]];
+  (state.pulse.mentions || []).forEach(function(x){
+    rows.push([(x.published_at || "").slice(0, 10), x.title, x.domain, x.source, x.tone == null ? "" : x.tone, x.sentiment || "", x.url]);
+  });
+  var csv = rows.map(function(r){ return r.map(function(v){ return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }).join(","); }).join("\n");
+  var blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+  var u = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = u; a.download = "noted-mentions.csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(u); }, 4000);
+  toast(t("m_csv"));
+}
+function renderMentions(m){
+  setCrumb(t("nav_mentions"));
+  head(m, t("m_title"), t("m_sub"));
+  var rows = feedRows();
+  var c7 = rows.filter(function(x){ return x.when && (Date.now() - x.when) <= 7 * 864e5; }).length;
+  var tones = rows.filter(function(x){ return x.tone != null; });
+  var avgTone = tones.length ? Math.round(tones.reduce(function(s, x){ return s + x.tone; }, 0) / tones.length * 10) / 10 : null;
+  m.innerHTML += '<div class="kpis">' +
+    '<div class="kpi rv"><p class="l">' + esc(t("m_kpi_total")) + '</p><div class="v">' + rows.length + '</div></div>' +
+    '<div class="kpi rv"><p class="l">' + esc(t("m_kpi_7d")) + '</p><div class="v">' + c7 + '</div></div>' +
+    '<div class="kpi rv"><p class="l">' + esc(t("m_kpi_tone")) + '</p><div class="v">' + (avgTone == null ? "—" : esc(avgTone)) + '</div></div>' +
+  '</div>';
+  if(!rows.length){
+    m.innerHTML += '<div class="card empty rv"><h3>' + esc(t("m_empty")) + '</h3><p>' + esc(t("m_empty_d")) + '</p></div>';
+    return;
+  }
+  var sPos = 0, sNeu = 0, sNeg = 0;
+  rows.forEach(function(x){ if(x.sent === "pos") sPos++; else if(x.sent === "neg") sNeg++; else sNeu++; });
+  var hours = []; for(var h = 0; h < 24; h++) hours.push(0);
+  rows.forEach(function(x){ if(x.when && (Date.now() - x.when) <= 7 * 864e5) hours[new Date(x.when).getHours()]++; });
+  m.innerHTML += '<div class="ov-grid">' +
+    '<div class="card rv"><p class="eyebrow">' + esc(t("m_sent")) + '</p><div class="chart-box"><canvas id="sentDonut"></canvas></div></div>' +
+    '<div class="card rv"><p class="eyebrow">' + esc(t("m_hours")) + '</p><div class="chart-box"><canvas id="hourBars"></canvas></div></div>' +
+  '</div>' +
+  '<div class="card rv mt-md"><div class="card-head"><p class="eyebrow">' + esc(t("m_feed")) + '</p>' +
+    '<div class="m-tools"><div class="filters m-fil" id="mfFil">' +
+      '<button data-mf="all" class="on">' + esc(t("m_all")) + '</button>' +
+      '<button data-mf="pos">' + esc(t("m_pos")) + '</button>' +
+      '<button data-mf="neu">' + esc(t("m_neu")) + '</button>' +
+      '<button data-mf="neg">' + esc(t("m_neg")) + '</button>' +
+    '</div><button class="btn btn-sm" id="mExport" type="button">↓ ' + esc(t("m_export")) + '</button></div></div>' +
+    '<div id="mFeed"></div></div>';
+  Array.prototype.forEach.call(m.querySelectorAll("#mfFil button"), function(b){
+    b.addEventListener("click", function(){
+      Array.prototype.forEach.call(m.querySelectorAll("#mfFil button"), function(x){ x.classList.toggle("on", x === b); });
+      fillFeed(b.dataset.mf);
+    });
+  });
+  $("#mExport").addEventListener("click", exportMentions);
+  fillFeed("all");
+  drawDonut("sentDonut", [t("m_pos"), t("m_neu"), t("m_neg")], [sPos, sNeu, sNeg], ["#10b981", "#8A8F9B", "#f43f5e"]);
+  drawBars("hourBars", hours.map(function(_, i){ return i; }), hours);
+}
+function sevBadge(sev){
+  var map = { "imediata": "b-err", "1h": "b-err", "6h": "b-warn", "24h": "b" };
+  var key = sev === "imediata" ? "al_imediata" : sev === "1h" ? "al_1h" : sev === "6h" ? "al_6h" : "al_24h";
+  return '<span class="b ' + (map[sev] || "b") + '">' + esc(t(key)) + '</span>';
+}
+function alertRow(a){
+  return '<div class="al-row' + (a.status === "unread" ? " unread" : "") + '"><div class="al-main">' +
+    '<div class="al-top">' + sevBadge(a.severity) + '<span class="b">' + esc(t("al_k_" + a.kind)) + '</span>' +
+    (a.status !== "unread" ? '<span class="b b-mut">' + esc(a.status) + '</span>' : "") + '</div>' +
+    '<p class="al-t">' + esc(a.title) + '</p>' +
+    '<span class="al-when">' + esc(fmtDT(a.created_at)) + '</span></div>' +
+    (a.status === "unread" ? '<div class="al-acts"><button class="btn btn-sm" data-alact="read" data-id="' + a.id + '">' + esc(t("al_read")) + '</button><button class="btn btn-sm" data-alact="ign" data-id="' + a.id + '">' + esc(t("al_ignore")) + '</button></div>' : "") +
+    '</div>';
+}
+function alertActs(scope){
+  Array.prototype.forEach.call(scope.querySelectorAll("[data-alact]"), function(b){
+    b.addEventListener("click", function(){
+      sb.from("alerts").update({ status: b.dataset.alact === "read" ? "read" : "ignored" }).eq("id", b.dataset.id).then(function(r){
+        if(r.error) throw r.error;
+        toast(t("al_marked"));
+        loadPulseData();
+      }).catch(function(){ toast(t("err_generic")); });
+    });
+  });
+}
+function renderAlerts(m){
+  setCrumb(t("nav_alerts"));
+  head(m, t("al_title"), t("al_sub"));
+  var A = state.pulse.alerts || [];
+  var now = new Date();
+  var dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  var unread = A.filter(function(a){ return a.status === "unread"; });
+  var crit = A.filter(function(a){ return a.kind === "crisis" && new Date(a.created_at).getTime() >= dayStart; });
+  var d30 = A.filter(function(a){ return new Date(a.created_at).getTime() >= Date.now() - 30 * 864e5; });
+  m.innerHTML += '<div class="kpis">' +
+    '<div class="kpi rv"><p class="l">' + esc(t("al_kpi_unread")) + '</p><div class="v">' + unread.length + '</div></div>' +
+    '<div class="kpi rv"><p class="l">' + esc(t("al_kpi_crit")) + '</p><div class="v">' + crit.length + '</div></div>' +
+    '<div class="kpi rv"><p class="l">' + esc(t("al_kpi_30d")) + '</p><div class="v">' + d30.length + '</div></div>' +
+  '</div>';
+  if(!A.length){
+    m.innerHTML += '<div class="card empty rv"><h3>' + esc(t("al_empty")) + '</h3><p>' + esc(t("al_empty_d")) + '</p></div>';
+    return;
+  }
+  var today = A.filter(function(a){ return new Date(a.created_at).getTime() >= dayStart; });
+  if(today.length){
+    m.innerHTML += '<div class="card rv"><p class="eyebrow">' + esc(t("al_digest")) + '</p>' +
+      today.map(function(a){
+        return '<div class="al-row"><div class="al-main"><div class="al-top">' + sevBadge(a.severity) + '<span class="b">' + esc(t("al_k_" + a.kind)) + '</span></div><p class="al-t">' + esc(a.title) + '</p></div></div>';
+      }).join("") + '</div>';
+  }
+  m.innerHTML += '<div class="card rv"><p class="eyebrow">' + esc(t("nav_alerts")) + '</p>' + A.map(alertRow).join("") + '</div>';
+  alertActs(m);
+}
+function stanceBadge(s){
+  var cls = s === "favorable" ? "b-ok" : s === "unfavorable" ? "b-err" : s === "neutral" ? "b" : "b b-mut";
+  return '<span class="' + cls + '">' + esc(t("radar_s_" + s) || s) + '</span>';
+}
+function stars(n){
+  var s = "";
+  for(var i = 1; i <= 5; i++) s += (i <= n ? "★" : "☆");
+  return '<span class="stars">' + s + '</span>';
+}
+function renderRadar(m){
+  setCrumb(t("nav_radar"));
+  head(m, t("radar_title"), t("radar_sub"));
+  var S = (state.pulse.sources || []).slice();
+  var fav = S.filter(function(x){ return x.stance === "favorable"; }).length;
+  var unf = S.filter(function(x){ return x.stance === "unfavorable"; }).length;
+  var neu = S.filter(function(x){ return x.stance === "neutral"; }).length;
+  var unc = S.length - fav - unf - neu;
+  m.innerHTML += '<div class="kpis">' +
+    '<div class="kpi rv"><p class="l">' + esc(t("radar_kpi_class")) + '</p><div class="v">' + (S.length - unc) + '</div></div>' +
+    '<div class="kpi rv"><p class="l">' + esc(t("radar_kpi_fav")) + '</p><div class="v">' + fav + '</div></div>' +
+    '<div class="kpi rv"><p class="l">' + esc(t("radar_kpi_unf")) + '</p><div class="v">' + unf + '</div></div>' +
+  '</div>';
+  if(!S.length){
+    m.innerHTML += '<div class="card empty rv"><h3>' + esc(t("radar_empty")) + '</h3><p>' + esc(t("radar_empty_d")) + '</p></div>';
+    return;
+  }
+  S.sort(function(a, b){ return (b.articles_90 || 0) - (a.articles_90 || 0); });
+  var top = S.slice(0, 8);
+  m.innerHTML += '<div class="ov-grid">' +
+    '<div class="card rv"><p class="eyebrow">' + esc(t("radar_stance")) + '</p><div class="chart-box"><canvas id="stanceDonut"></canvas></div></div>' +
+    '<div class="card rv"><p class="eyebrow">' + esc(t("radar_top")) + '</p><div class="chart-box chart-tall"><canvas id="outletBars"></canvas></div></div>' +
+  '</div>' +
+  '<div class="card rv mt-md"><p class="eyebrow">' + esc(t("radar_tbl")) + '</p><div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + esc(t("radar_dom")) + '</th><th>' + esc(t("radar_n")) + '</th><th>' + esc(t("radar_tone")) + '</th><th>' + esc(t("radar_st")) + '</th><th>' + esc(t("radar_rel")) + '</th></tr></thead><tbody>' +
+  S.map(function(x){
+    return '<tr class="rv"><td class="kw">' + esc(x.domain) + '</td><td class="mono">' + (x.articles_90 || 0) + '</td><td class="mono">' + (x.tone_avg == null ? "—" : (x.tone_avg > 0 ? "+" : "") + x.tone_avg) + '</td><td>' + stanceBadge(x.stance) + '</td><td>' + stars(x.relevance || 1) + '</td></tr>';
+  }).join("") + '</tbody></table></div></div>';
+  drawDonut("stanceDonut", [t("radar_s_favorable"), t("radar_s_neutral"), t("radar_s_unfavorable"), t("radar_s_unclassified")], [fav, neu, unf, unc], ["#10b981", "#8A8F9B", "#f43f5e", "rgba(242,243,245,.15)"]);
+  drawBarsH("outletBars", top.map(function(x){ return x.domain.length > 22 ? x.domain.slice(0, 21) + "…" : x.domain; }), top.map(function(x){ return x.articles_90 || 0; }));
+}
+
 /* ---------- settings ---------- */
 function renderSettings(m){
   setCrumb(t("set_title"));
@@ -593,13 +976,14 @@ function renderSettings(m){
 }
 
 /* ---------- nav ---------- */
+function setNav(view){
+  state.view = view;
+  Array.prototype.forEach.call(document.querySelectorAll("#sideNav button"), function(x){ x.classList.toggle("on", x.dataset.view === view); });
+  render(view);
+  var c = $("#main"); if(c) c.focus({ preventScroll: true });
+}
 Array.prototype.forEach.call(document.querySelectorAll("#sideNav button"), function(b){
-  b.addEventListener("click", function(){
-    state.view = b.dataset.view;
-    Array.prototype.forEach.call(document.querySelectorAll("#sideNav button"), function(x){ x.classList.toggle("on", x === b); });
-    render(state.view);
-    var c = $("#main"); if(c) c.focus({ preventScroll: true });
-  });
+  b.addEventListener("click", function(){ setNav(b.dataset.view); });
 });
 $("#pfSelect").addEventListener("change", function(ev){
   var p = state.profiles.filter(function(x){ return x.id === ev.target.value; })[0];
@@ -611,6 +995,12 @@ document.documentElement.lang = LANG;
 buildLang($("#langLogin"));
 buildLang($("#langTop"));
 applyLang();
+if(window.Chart){
+  Chart.defaults.font.family = "'JetBrains Mono', ui-monospace, monospace";
+  Chart.defaults.font.size = 11;
+  Chart.defaults.color = "#8A8F9B";
+  Chart.defaults.borderColor = "rgba(242,243,245,.1)";
+}
 if(!sb || SB_URL.indexOf("REPLACE_") === 0){
   $("#loginErr").textContent = "Portal não configurado ainda.";
   return;

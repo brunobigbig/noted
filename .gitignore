@@ -3,3 +3,4 @@ node_modules/
 .taste-skill/
 .DS_Store
 *.log
+supabase/.temp/
