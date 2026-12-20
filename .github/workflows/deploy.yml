@@ -6,6 +6,19 @@ on:
   workflow_dispatch:
 
 jobs:
+  e2e:
+    name: E2E (página publicada no ar)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: E2E published page
+        run: node test/published-page.e2e.mjs
+
   deploy:
     runs-on: ubuntu-latest
     steps:
