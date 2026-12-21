@@ -5,6 +5,9 @@
   "observability": {
     "enabled": true
   },
+  "ai": {
+    "binding": "AI"
+  },
   "main": "worker.js",
   "assets": {
     "directory": ".",
