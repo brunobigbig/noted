@@ -148,21 +148,22 @@ export default {
     }
 /* /_ai — proxy autenticado p/ Cloudflare Workers AI (10.000 neurons/dia grátis,
    reset 00:00 UTC, sem cartão). 3º elo da cascade LLM (llm.ts): Gemini → Groq →
-   Workers AI. Auth sem segredo extra: o caller (edge function assist) manda o
-   service role JWT e o worker confere ASSINATURA + role no GoTrue
-   (POST /auth/v1/verify) — quem passa é quem já tem a chave server-side,
-   então não há nova superfície (repo público: segredo estático fora de questão). */
+   Workers AI. Auth sem segredo novo: o caller (edge function assist) manda o
+   service role JWT e o worker confere na função verify-ai-caller (comparação
+   exata server-side — a chave não sai do Supabase; repo público: segredo
+   estático no worker fora de questão). */
 if (u.pathname === "/_ai" && request.method === "POST") {
   const caller = (request.headers.get("authorization") || "").replace("Bearer ", "");
   if (!caller) return new Response("unauthorized", { status: 401 });
   let okAuth = false;
   try {
-    const v = await fetch(SUPABASE_URL + "/auth/v1/verify", {
+    const v = await fetch(SUPABASE_URL + "/functions/v1/verify-ai-caller", {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY },
-      body: JSON.stringify({ token: caller, role: "service_role" })
+      body: JSON.stringify({ token: caller })
     });
-    okAuth = v.status === 200;
+    const j = await v.json().catch(() => null);
+    okAuth = v.status === 200 && !!(j && j.ok);
   } catch { okAuth = false; }
   if (!okAuth) return new Response("unauthorized", { status: 401 });
   try {
