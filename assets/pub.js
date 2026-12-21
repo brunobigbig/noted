@@ -14,7 +14,7 @@ function md(s){
     return "<p>" + esc(b).replace(/\n/g, "<br>") + "</p>";
   }).join("");
 }
-var slug = decodeURIComponent(location.pathname.replace(/^\/p\//, "").replace(/\/+$/, ""));
+var slug = decodeURIComponent(new URLSearchParams(location.search).get("slug") || location.pathname.replace(/^\/p\//, "").replace(/\/+$/, ""));
 var doc = document.getElementById("doc");
 sb.from("contents").select("*").eq("slug", slug).maybeSingle().then(function(r){
   if(r.error || !r.data){ doc.innerHTML = '<div class="spin">Not published yet.</div>'; return; }

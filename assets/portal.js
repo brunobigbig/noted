@@ -82,7 +82,7 @@ var sb = null;
 try { sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true } }); }
 catch(e){ sb = null; }
 
-var state = { user:null, profiles:[], profile:null, reports:[], view:"pulse", filter:"all", search:"", repAnswers:null, rankings:null, pulse:{ nbi:[], runs:[], mentions:[], alerts:[], sources:[] }, sweep:{ running:false, i:0, n:0, done:0, failed:0, cur:"" } };
+var state = { user:null, role:"client", profiles:[], profile:null, reports:[], view:"pulse", filter:"all", search:"", repAnswers:null, rankings:null, studio:null, pulse:{ nbi:[], runs:[], mentions:[], alerts:[], sources:[] }, sweep:{ running:false, i:0, n:0, done:0, failed:0, cur:"" } };
 
 /* ---------- auth views ---------- */
 function showLogin(){
@@ -96,7 +96,26 @@ function showApp(){
   $("#uName").textContent = name;
   $("#uMail").textContent = state.user.email || "";
   $("#uAvatar").textContent = name.slice(0, 2).toUpperCase();
-  loadProfiles();
+  loadRole();
+}
+/* ---------- B5: papel do usuário (client enxuta × admin completo) ---------- */
+var CLIENT_HIDDEN = { radar:1, keywords:1, studio:1 };
+function loadRole(){
+  state.role = "client";
+  applyRoleUI();
+  sb.from("app_users").select("role").eq("id", state.user.id).maybeSingle()
+    .then(function(r){
+      if(r.data && r.data.role === "admin") state.role = "admin";
+      applyRoleUI();
+      loadProfiles();
+    })
+    .catch(function(){ loadProfiles(); });
+}
+function applyRoleUI(){
+  Array.prototype.forEach.call(document.querySelectorAll("#sideNav button"), function(x){
+    x.hidden = state.role !== "admin" && !!CLIENT_HIDDEN[x.dataset.view];
+  });
+  if(state.role !== "admin" && CLIENT_HIDDEN[state.view]) state.view = "pulse";
 }
 $("#loginForm").addEventListener("submit", function(ev){
   ev.preventDefault();
@@ -221,8 +240,9 @@ function relTime(iso){
 
 /* ---------- B4: Chart.js (auto-hospedado, tema do portal) ---------- */
 var charts = {};
+function cssVar(n){ return (getComputedStyle(document.documentElement).getPropertyValue(n) || "").trim() || "#888888"; }
 function tipStyle(){
-  return { backgroundColor: "#0d0d1a", borderColor: "rgba(242,243,245,.28)", borderWidth: 1, padding: 10, displayColors: false, titleColor: "#F2F3F5", bodyColor: "#A6ACB6" };
+  return { backgroundColor: cssVar("--deep"), borderColor: cssVar("--line-2"), borderWidth: 1, padding: 10, displayColors: false, titleColor: cssVar("--ink"), bodyColor: cssVar("--g2") };
 }
 function chartEl(id){
   if(charts[id]){ charts[id].destroy(); delete charts[id]; }
@@ -231,10 +251,10 @@ function chartEl(id){
 function drawGauge(id, val){
   var el = chartEl(id); if(!el || !window.Chart) return;
   var v = (val == null ? 0 : val);
-  var col = val == null ? "rgba(242,243,245,.15)" : (v < 40 ? "#f43f5e" : (v < 60 ? "#f59e0b" : "#C8FF00"));
+  var col = val == null ? cssVar("--line") : (v < 40 ? cssVar("--err") : (v < 60 ? cssVar("--warn") : cssVar("--hl")));
   charts[id] = new Chart(el, {
     type: "doughnut",
-    data: { labels: ["NBI", ""], datasets: [{ data: [v, 100 - v], backgroundColor: [col, "rgba(242,243,245,.07)"], borderWidth: 0, borderRadius: 6 }] },
+    data: { labels: ["NBI", ""], datasets: [{ data: [v, 100 - v], backgroundColor: [col, cssVar("--grid")], borderWidth: 0, borderRadius: 6 }] },
     options: { rotation: -90, circumference: 180, cutout: "76%", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { enabled: false } }, animation: { duration: 800, easing: "easeOutQuart" } }
   });
 }
@@ -242,36 +262,38 @@ function drawLine(id, pts){
   var el = chartEl(id); if(!el || !window.Chart) return;
   charts[id] = new Chart(el, {
     type: "line",
-    data: { labels: pts.map(function(p){ return fmtDT(p.created_at); }), datasets: [{ data: pts.map(function(p){ return p.nbi; }), borderColor: "#C8FF00", backgroundColor: "rgba(200,255,0,.10)", fill: true, tension: .35, borderWidth: 2, pointRadius: 2.5, pointBackgroundColor: "#C8FF00" }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tipStyle() }, scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6 } }, y: { min: 0, max: 100, ticks: { stepSize: 25 }, grid: { color: "rgba(242,243,245,.06)" } } } }
+    data: { labels: pts.map(function(p){ return fmtDT(p.created_at); }), datasets: [{ data: pts.map(function(p){ return p.nbi; }), borderColor: cssVar("--hl"), backgroundColor: cssVar("--hl-soft"), fill: true, tension: .35, borderWidth: 2, pointRadius: 2.5, pointBackgroundColor: cssVar("--hl") }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tipStyle() }, scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6 } }, y: { min: 0, max: 100, ticks: { stepSize: 25 }, grid: { color: cssVar("--grid") } } } }
   });
 }
 function drawBars(id, labels, values, colors){
   var el = chartEl(id); if(!el || !window.Chart) return;
   charts[id] = new Chart(el, {
     type: "bar",
-    data: { labels: labels, datasets: [{ data: values, backgroundColor: colors || "rgba(200,255,0,.75)", borderRadius: 4, barThickness: 18 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tipStyle() }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: "rgba(242,243,245,.06)" } } } }
+    data: { labels: labels, datasets: [{ data: values, backgroundColor: colors || cssVar("--hl-fill"), borderRadius: 4, barThickness: 18 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tipStyle() }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: cssVar("--grid") } } } }
   });
 }
 function drawBarsH(id, labels, values){
   var el = chartEl(id); if(!el || !window.Chart) return;
   charts[id] = new Chart(el, {
     type: "bar",
-    data: { labels: labels, datasets: [{ data: values, backgroundColor: "rgba(200,255,0,.75)", borderRadius: 4, barThickness: 14 }] },
-    options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tipStyle() }, scales: { x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: "rgba(242,243,245,.06)" } }, y: { grid: { display: false } } } }
+    data: { labels: labels, datasets: [{ data: values, backgroundColor: cssVar("--hl-fill"), borderRadius: 4, barThickness: 14 }] },
+    options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tipStyle() }, scales: { x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: cssVar("--grid") } }, y: { grid: { display: false } } } }
   });
 }
 function drawDonut(id, labels, values, colors){
   var el = chartEl(id); if(!el || !window.Chart) return;
   charts[id] = new Chart(el, {
     type: "doughnut",
-    data: { labels: labels, datasets: [{ data: values, backgroundColor: colors, borderColor: "#1a1a2e", borderWidth: 3 }] },
+    data: { labels: labels, datasets: [{ data: values, backgroundColor: colors, borderColor: cssVar("--panel"), borderWidth: 3 }] },
     options: { responsive: true, maintainAspectRatio: false, cutout: "62%", plugins: { legend: { position: "bottom", labels: { boxWidth: 10, padding: 14, usePointStyle: true } }, tooltip: tipStyle() } }
   });
 }
 
-/* ---------- B4: varredura sob demanda (perfil + 4 concorrentes, gap 6.5s p/ GDELT) ---------- */
+/* ---------- B4: varredura sob demanda (perfil + até 4 concorrentes) ----------
+   B5: entidades em paralelo — GDELT virou 1 tentativa sem backoff, não há
+   mais o que espaçar; cada chamada é 1 entidade (dedupe por url no banco). */
 function runSweep(){
   var s = state.sweep;
   if(s.running || !state.profile || !state.user) return;
@@ -279,23 +301,23 @@ function runSweep(){
   var ents = [p.name].concat(p.competitors || []).slice(0, 5);
   s.running = true; s.i = 0; s.n = ents.length; s.done = 0; s.failed = 0; s.cur = ents[0];
   updateSweepUI();
-  (function next(i){
-    if(i >= ents.length){
-      s.running = false; s.cur = "";
-      var failed = s.failed;
-      toast(failed ? t("pulse_done_err") : t("pulse_done"));
-      loadPulseData();
-      return;
-    }
-    s.i = i + 1; s.cur = ents[i];
-    updateSweepUI();
-    sb.functions.invoke("collect-news", { body: { profile_id: p.id, entity: ents[i] } })
+  var finished = 0;
+  ents.forEach(function(ent){
+    s.cur = ent;
+    sb.functions.invoke("collect-news", { body: { profile_id: p.id, entity: ent } })
       .then(function(r){ if(r.data && r.data.ok) s.done++; else s.failed++; })
       .catch(function(){ s.failed++; })
       .then(function(){
-        setTimeout(function(){ next(i + 1); }, 6500);
+        finished++;
+        s.i = finished;
+        updateSweepUI();
+        if(finished === ents.length){
+          s.running = false; s.cur = "";
+          toast(s.failed ? t("pulse_done_err") : t("pulse_done"));
+          loadPulseData();
+        }
       });
-  })(0);
+  });
 }
 function updateSweepUI(){
   var zone = $("#sweepZone"); if(!zone) return;
@@ -329,8 +351,8 @@ function sparkline(reports){
   var lx = pad + (pts.length - 1) * step;
   var ly = h - pad - ((last.score - min) / span) * (h - pad * 2);
   return '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">' +
-    '<path d="' + d + '" fill="none" stroke="#C8FF00" stroke-width="2.5" />' +
-    '<circle cx="' + lx + '" cy="' + ly + '" r="4" fill="#C8FF00" /></svg>';
+    '<path d="' + d + '" fill="none" stroke=' + cssVar("--hl") + ' stroke-width="2.5" />' +
+    '<circle cx="' + lx + '" cy="' + ly + '" r="4" fill=' + cssVar("--hl") + ' /></svg>';
 }
 
 /* ---------- B3: reputation pillars ---------- */
@@ -376,6 +398,7 @@ function render(kind){
   else if(kind === "keywords") renderKeywords(m);
   else if(kind === "content") renderContent(m);
   else if(kind === "settings") renderSettings(m);
+  else if(kind === "studio") renderStudio(m);
   stagger(m);
 }
 function head(m, title, sub){
@@ -742,7 +765,7 @@ function renderPulse(m){
   if(go) go.addEventListener("click", function(ev){ ev.preventDefault(); setNav("alerts"); });
   drawGauge("nbiGauge", last ? last.nbi : null);
   if(P.nbi.length >= 2) drawLine("nbiHist", P.nbi.slice(-24));
-  if(rank.length) drawBars("rankBars", rank.map(function(x){ return x.label.length > 16 ? x.label.slice(0, 15) + "…" : x.label; }), rank.map(function(x){ return x.n; }), rank.map(function(x){ return x.me ? "#C8FF00" : "rgba(242,243,245,.22)"; }));
+  if(rank.length) drawBars("rankBars", rank.map(function(x){ return x.label.length > 16 ? x.label.slice(0, 15) + "…" : x.label; }), rank.map(function(x){ return x.n; }), rank.map(function(x){ return x.me ? cssVar("--hl") : cssVar("--line-2"); }));
   alertActs(m);
   updateSweepUI();
 }
@@ -751,7 +774,7 @@ function feedRows(){
   var out = [];
   (state.pulse.mentions || []).forEach(function(x){
     if(p && x.entity !== p.name) return; /* menções = só sobre você; concorrentes vão no ranking */
-    out.push({ kind: "news", sent: x.sentiment || "neu", tone: x.tone, when: x.published_at ? new Date(x.published_at).getTime() : null, title: x.title, sub: x.domain, url: x.url, src: x.source === "gnews" ? "m_gnews" : "m_gdelt" });
+    out.push({ kind: "news", sent: x.sentiment || "neu", tone: x.tone, when: x.published_at ? new Date(x.published_at).getTime() : null, title: x.title, sub: x.domain, url: x.url, src: x.source === "gnews" ? "m_gnews" : x.source === "bing" ? "m_bing" : x.source === "hn" ? "m_hn" : "m_gdelt" });
   });
   (state.repAnswers || []).forEach(function(a){
     if(!a.mentioned) return;
@@ -824,7 +847,7 @@ function renderMentions(m){
   });
   $("#mExport").addEventListener("click", exportMentions);
   fillFeed("all");
-  drawDonut("sentDonut", [t("m_pos"), t("m_neu"), t("m_neg")], [sPos, sNeu, sNeg], ["#10b981", "#8A8F9B", "#f43f5e"]);
+  drawDonut("sentDonut", [t("m_pos"), t("m_neu"), t("m_neg")], [sPos, sNeu, sNeg], [cssVar("--ok"), cssVar("--g3"), cssVar("--err")]);
   drawBars("hourBars", hours.map(function(_, i){ return i; }), hours);
 }
 function sevBadge(sev){
@@ -916,7 +939,7 @@ function renderRadar(m){
   S.map(function(x){
     return '<tr class="rv"><td class="kw">' + esc(x.domain) + '</td><td class="mono">' + (x.articles_90 || 0) + '</td><td class="mono">' + (x.tone_avg == null ? "—" : (x.tone_avg > 0 ? "+" : "") + x.tone_avg) + '</td><td>' + stanceBadge(x.stance) + '</td><td>' + stars(x.relevance || 1) + '</td></tr>';
   }).join("") + '</tbody></table></div></div>';
-  drawDonut("stanceDonut", [t("radar_s_favorable"), t("radar_s_neutral"), t("radar_s_unfavorable"), t("radar_s_unclassified")], [fav, neu, unf, unc], ["#10b981", "#8A8F9B", "#f43f5e", "rgba(242,243,245,.15)"]);
+  drawDonut("stanceDonut", [t("radar_s_favorable"), t("radar_s_neutral"), t("radar_s_unfavorable"), t("radar_s_unclassified")], [fav, neu, unf, unc], [cssVar("--ok"), cssVar("--g3"), cssVar("--err"), cssVar("--line")]);
   drawBarsH("outletBars", top.map(function(x){ return x.domain.length > 22 ? x.domain.slice(0, 21) + "…" : x.domain; }), top.map(function(x){ return x.articles_90 || 0; }));
 }
 
@@ -975,6 +998,109 @@ function renderSettings(m){
   });
 }
 
+/* ---------- B5: Studio (só admin) — clientes + criação de contas ---------- */
+function renderStudio(m){
+  if(state.role !== "admin"){ setNav("pulse"); return; }
+  setCrumb(t("st_title"));
+  head(m, t("st_title"), t("st_sub"));
+  m.innerHTML +=
+  '<div class="card rv" id="stList"><div class="spin" role="status">' + esc(t("loading")) + '</div></div>' +
+  '<div class="grid2 mt-md">' +
+    '<div class="card rv"><p class="eyebrow">' + esc(t("st_new_client")) + '</p><p class="sub">' + esc(t("st_client_d")) + '</p>' +
+    '<form id="stClientForm">' +
+      '<div class="grid2">' +
+        '<div class="field"><label for="ncName">' + esc(t("set_company")) + '</label><input id="ncName" required></div>' +
+        '<div class="field"><label for="ncKind">' + esc(t("set_kind")) + '</label><select id="ncKind">' +
+          '<option value="company">' + esc(t("set_company")) + '</option><option value="person">' + esc(t("set_person")) + '</option></select></div>' +
+      '</div>' +
+      '<div class="field"><label for="ncWeb">' + esc(t("set_web")) + '</label><input id="ncWeb" type="url" placeholder="https://"></div>' +
+      '<div class="field"><label for="ncKw">' + esc(t("set_kw")) + '</label><input id="ncKw"><p class="hint">' + esc(t("set_kw_h")) + '</p></div>' +
+      '<div class="field"><label for="ncComp">' + esc(t("set_comp")) + '</label><input id="ncComp"><p class="hint">' + esc(t("set_comp_h")) + '</p></div>' +
+      '<p class="eyebrow ey-gap">' + esc(t("st_contact")) + '</p>' +
+      '<div class="field"><label for="ncCName">' + esc(t("st_contact")) + '</label><input id="ncCName" required></div>' +
+      '<div class="grid2">' +
+        '<div class="field"><label for="ncCEmail">' + esc(t("st_email")) + '</label><input id="ncCEmail" type="email" required></div>' +
+        '<div class="field"><label for="ncCPw">' + esc(t("st_pw")) + '</label><input id="ncCPw" type="password" required><p class="hint">' + esc(t("st_pw_h")) + '</p></div>' +
+      '</div>' +
+      '<button class="btn btn-hl" type="submit">' + esc(t("st_create")) + '</button>' +
+    '</form></div>' +
+    '<div class="card rv"><p class="eyebrow">' + esc(t("st_new_admin")) + '</p><p class="sub">' + esc(t("st_admin_d")) + '</p>' +
+    '<form id="stAdminForm">' +
+      '<div class="field"><label for="naName">' + esc(t("st_contact")) + '</label><input id="naName" required></div>' +
+      '<div class="field"><label for="naEmail">' + esc(t("st_email")) + '</label><input id="naEmail" type="email" required></div>' +
+      '<div class="field"><label for="naPw">' + esc(t("st_pw")) + '</label><input id="naPw" type="password" required><p class="hint">' + esc(t("st_pw_h")) + '</p></div>' +
+      '<div class="field"><label for="naCode">' + esc(t("st_code")) + '</label><input id="naCode" required></div>' +
+      '<button class="btn" type="submit">' + esc(t("st_create_admin")) + '</button>' +
+    '</form></div>' +
+  '</div>';
+
+  function createAccount(body, form, okKey){
+    var btn = form.querySelector("button[type=submit]"); btn.disabled = true;
+    sb.functions.invoke("create-account", { body: body }).then(function(r){
+      if(r.data && r.data.ok){
+        toast(t(okKey));
+        form.reset();
+        loadProfiles();
+        loadStudioData();
+        return;
+      }
+      var k = (r.data && r.data.error === "email already in use") ? "st_err_email"
+            : (r.data && r.data.error === "invalid access code") ? "st_err_code" : "err_generic";
+      toast(t(k));
+      btn.disabled = false;
+    }).catch(function(){ toast(t("err_generic")); btn.disabled = false; });
+  }
+  var csv = function(s){ return s.split(",").map(function(x){ return x.trim(); }).filter(Boolean); };
+  $("#stClientForm").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    createAccount({
+      role: "client",
+      name: $("#ncCName").value.trim(), email: $("#ncCEmail").value.trim(), password: $("#ncCPw").value,
+      profile: { name: $("#ncName").value.trim(), kind: $("#ncKind").value, website: $("#ncWeb").value.trim(),
+                 keywords: csv($("#ncKw").value), competitors: csv($("#ncComp").value) }
+    }, ev.target, "st_done_client");
+  });
+  $("#stAdminForm").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    createAccount({
+      role: "admin", name: $("#naName").value.trim(), email: $("#naEmail").value.trim(),
+      password: $("#naPw").value, code: $("#naCode").value
+    }, ev.target, "st_done_admin");
+  });
+  loadStudioData();
+}
+function loadStudioData(){
+  var box = $("#stList"); if(!box) return;
+  var pids = state.profiles.map(function(p){ return p.id; });
+  if(!pids.length){
+    box.innerHTML = '<h3>' + esc(t("st_no_clients")) + '</h3><p>' + esc(t("st_no_clients_d")) + '</p>';
+    return;
+  }
+  Promise.all([
+    sb.from("nbi_snapshots").select("profile_id,nbi,created_at").in("profile_id", pids).order("created_at", { ascending: false }).limit(200),
+    sb.from("scan_runs").select("profile_id,created_at").in("profile_id", pids).order("created_at", { ascending: false }).limit(40)
+  ]).then(function(rs){
+    var lastNbi = {}, lastRun = {};
+    (rs[0].data || []).forEach(function(x){ if(lastNbi[x.profile_id] == null) lastNbi[x.profile_id] = x.nbi; });
+    (rs[1].data || []).forEach(function(x){ if(!lastRun[x.profile_id]) lastRun[x.profile_id] = x.created_at; });
+    box.innerHTML =
+    '<div class="tbl"><table><thead><tr><th>' + esc(t("st_clients")) + '</th><th>' + esc(t("st_nbi")) + '</th><th>' + esc(t("st_last")) + '</th><th></th></tr></thead><tbody>' +
+    state.profiles.map(function(p){
+      return '<tr><td><b>' + esc(p.name) + '</b> <span class="run-sub">· ' + esc(fmtDate(p.created_at)) + '</span></td>' +
+        '<td>' + (lastNbi[p.id] != null ? lastNbi[p.id] : "—") + '</td>' +
+        '<td>' + (lastRun[p.id] ? fmtDate(lastRun[p.id]) : "—") + '</td>' +
+        '<td><button class="btn st-open" data-pid="' + p.id + '" type="button">' + esc(t("st_open")) + ' →</button></td></tr>';
+    }).join("") +
+    '</tbody></table></div>';
+    Array.prototype.forEach.call(box.querySelectorAll(".st-open"), function(b){
+      b.addEventListener("click", function(){
+        var p = state.profiles.filter(function(x){ return x.id === b.dataset.pid; })[0];
+        if(p){ setProfile(p); setNav("pulse"); }
+      });
+    });
+  }).catch(function(){ box.innerHTML = ""; });
+}
+
 /* ---------- nav ---------- */
 function setNav(view){
   state.view = view;
@@ -998,9 +1124,10 @@ applyLang();
 if(window.Chart){
   Chart.defaults.font.family = "'JetBrains Mono', ui-monospace, monospace";
   Chart.defaults.font.size = 11;
-  Chart.defaults.color = "#8A8F9B";
-  Chart.defaults.borderColor = "rgba(242,243,245,.1)";
+  Chart.defaults.color = cssVar("--g3");
+  Chart.defaults.borderColor = cssVar("--line");
 }
+window.__notedRecolor = function(){ if(window.Chart){ Chart.defaults.color = cssVar("--g3"); Chart.defaults.borderColor = cssVar("--line"); } if(state.profile && !$("#app").classList.contains("hidden")) render(state.view); };
 if(!sb || SB_URL.indexOf("REPLACE_") === 0){
   $("#loginErr").textContent = "Portal não configurado ainda.";
   return;

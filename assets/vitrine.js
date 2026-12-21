@@ -218,6 +218,14 @@ function initFlow(){
 }
 
 /* ---------------- hero 3D (radar) ---------------- */
+var heroRecolor = null;
+window.__notedRecolor = function(){ if(heroRecolor) heroRecolor(); };
+function cssHex(n){
+  var c = (getComputedStyle(document.documentElement).getPropertyValue(n) || "").trim();
+  if(c.charAt(0) === "#") return parseInt(c.slice(1), 16);
+  var m = c.match(/\d+/g);
+  return m ? ((parseInt(m[0]) << 16) | (parseInt(m[1]) << 8) | parseInt(m[2])) : 0x888888;
+}
 function initHero(){
   var hero = $(".hero"), gl = $("#gl");
   if(!hero || !gl) return;
@@ -236,6 +244,7 @@ function initHero(){
     scene.add(group);
     /* anéis (wireframe) */
     var i, a, t;
+    var ringMats = [];
     [1.1, 1.8, 2.5, 3.2].forEach(function(r, idx){
       var pts = [];
       for(var s2 = 0; s2 <= 64; s2++){
@@ -243,7 +252,8 @@ function initHero(){
         pts.push(new THREE.Vector3(Math.cos(t) * r, 0, Math.sin(t) * r));
       }
       var g = new THREE.BufferGeometry().setFromPoints(pts);
-      var mat = new THREE.LineBasicMaterial({ color: 0x81a0bb, transparent: true, opacity: 0.62 - idx * 0.1 });
+      var mat = new THREE.LineBasicMaterial({ color: cssHex("--steel"), transparent: true, opacity: 0.62 - idx * 0.1 });
+      ringMats.push(mat);
       group.add(new THREE.Line(g, mat));
     });
     /* pontos (menções) */
@@ -258,19 +268,30 @@ function initHero(){
     }
     var pg = new THREE.BufferGeometry();
     pg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    var points = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0x17456e, size: 0.045, transparent: true, opacity: 0.8 }));
+    var pointMat = new THREE.PointsMaterial({ color: cssHex("--brand"), size: 0.045, transparent: true, opacity: 0.8 });
+    var points = new THREE.Points(pg, pointMat);
     group.add(points);
     /* sweep */
     var sw = new THREE.Group();
     var lg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(3.2, 0, 0)]);
-    sw.add(new THREE.Line(lg, new THREE.LineBasicMaterial({ color: 0x17456e, transparent: true, opacity: 0.8 })));
-    var dot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 12), new THREE.MeshBasicMaterial({ color: 0xc8ff00 }));
+    var sweepMat = new THREE.LineBasicMaterial({ color: cssHex("--brand"), transparent: true, opacity: 0.8 });
+    sw.add(new THREE.Line(lg, sweepMat));
+    var dotMat = new THREE.MeshBasicMaterial({ color: cssHex("--accent") });
+    var dot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 12), dotMat);
     dot.position.set(3.2, 0, 0);
     sw.add(dot);
     group.add(sw);
     /* núcleo pulsante */
-    var core = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), new THREE.MeshBasicMaterial({ color: 0x17456e }));
+    var coreMat = new THREE.MeshBasicMaterial({ color: cssHex("--brand") });
+    var core = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), coreMat);
     group.add(core);
+    heroRecolor = function(){
+      ringMats.forEach(function(mm){ mm.color.setHex(cssHex("--steel")); });
+      pointMat.color.setHex(cssHex("--brand"));
+      sweepMat.color.setHex(cssHex("--brand"));
+      dotMat.color.setHex(cssHex("--accent"));
+      coreMat.color.setHex(cssHex("--brand"));
+    };
     function resize(){
       var w = gl.clientWidth, h = gl.clientHeight;
       if(w && (gl.width !== w || gl.height !== h)){

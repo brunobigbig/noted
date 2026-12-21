@@ -2,9 +2,12 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 /* collect-news — varredura de notícias sob demanda (regra $0: sem cron, roda só quando o portal pede)
    1 chamada = 1 entidade (perfil ou concorrente), janela 90d.
-   Fontes: GDELT DOC 2.0 (primária, com backoff) → Google News RSS (fallback).
+   Fontes (cascade, todas grátis p/ sempre/sem chave):
+   Google News RSS → Bing News RSS → Hacker News (Algolia) → GDELT DOC 2.0.
+   (Google bloqueia IP de datacenter de forma intermitente; o cascade garante fonte.)
    Escreve (service role): mentions_news (dedupe por url) + scan_runs (log)
-   Entidade principal (nome do perfil): + nbi_snapshots (NBI) + alerts (diff) + source_profiles (radar). */
+   Entidade principal (nome do perfil): + nbi_snapshots (NBI) + alerts (diff) + source_profiles (radar).
+   B5: admin do estúdio (app_users) opera qualquer perfil; senão, dono ou membro. */
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -30,23 +33,81 @@ function parseSeen(s: string | null | undefined): string | null {
   return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6])).toISOString();
 }
 
+/* Bing News RSS — sem chave, sem quota documentada; o link vem encaixotado num
+   redirect (apiclick.aspx?url=...) de onde se extrai a URL real. */
+async function bingnews(entity: string): Promise<Array<any> | null> {
+  try {
+    const u = "https://www.bing.com/news/search?q=" + encodeURIComponent('"' + entity + '"') +
+      "&format=rss&count=50&mkt=en-US&setlang=en";
+    const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0 (compatible; NotedStudio/1.0; AI visibility monitor)" } });
+    if (r.status !== 200) return null;
+    const xml = await r.text();
+    const out: Array<{ title: string; url: string; pub: string; domain: string; excerpt: string }> = [];
+    const re = /<item>([\s\S]*?)<\/item>/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(xml)) && out.length < 100) {
+      const b = m[1];
+      const pick = (tag: string) => {
+        const mm = b.match(new RegExp("<" + tag + "[^>]*>([\\s\\S]*?)</" + tag + ">"));
+        return mm ? decodeEnt(mm[1]) : "";
+      };
+      let link = pick("link");
+      const mm = link.match(/[?&]url=([^&]+)/);
+      if (mm) { try { link = decodeURIComponent(mm[1]); } catch {} }
+      let domain = "bing.com";
+      try { domain = new URL(link).hostname.replace(/^www\./, ""); } catch {}
+      out.push({
+        title: pick("title"),
+        url: link,
+        pub: pick("pubDate"),
+        domain,
+        excerpt: pick("description").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300)
+      });
+    }
+    return out;
+  } catch { return null; }
+}
+
+/* Hacker News (Algolia) — sem chave, 10k req/h por IP (documentado), grátis p/ sempre.
+   Só stories (comentário = ruído); post sem URL vira link p/ o item do HN. */
+async function hnsearch(entity: string): Promise<Array<any> | null> {
+  try {
+    const since = Math.floor((Date.now() - 90 * 864e5) / 1000);
+    const u = "https://hn.algolia.com/api/v1/search?query=" + encodeURIComponent('"' + entity + '"') +
+      "&tags=story&hitsPerPage=100&numericFilters=created_at_i>=" + since;
+    const r = await fetch(u, { headers: { "User-Agent": "NotedStudio/1.0 (AI visibility studio)" } });
+    if (r.status !== 200) return null;
+    const j = await r.json();
+    const hits = Array.isArray(j && j.hits) ? j.hits : [];
+    return hits.filter((x: any) => x && x.title && x.objectID).map((x: any) => {
+      const link = x.url || ("https://news.ycombinator.com/item?id=" + x.objectID);
+      let domain = "news.ycombinator.com";
+      try { domain = new URL(link).hostname.replace(/^www\./, ""); } catch {}
+      return {
+        title: String(x.title),
+        url: String(link),
+        pub: x.created_at ? new Date(x.created_at).toISOString() : null,
+        domain,
+        excerpt: ""
+      };
+    });
+  } catch { return null; }
+}
+
+/* GDELT: limite público = 1 query/15min por IP. A egress da edge é compartilhada,
+   então a 1ª entidade do sweep tem chance, as outras caem no fallback logo.
+   1 tentativa só (sem backoff) — o resto do sweep não pode esperar 44s por entity. */
 async function gdelt(entity: string): Promise<Array<any> | null> {
   const u = "https://api.gdeltproject.org/api/v2/doc/doc?query=" + encodeURIComponent('"' + entity + '"') +
     "&mode=ArtList&maxrecords=250&format=json&timespan=90d&sort=DateDesc";
-  for (let i = 0; i < 4; i++) {
-    try {
-      const r = await fetch(u, { headers: { "User-Agent": "NotedStudio/1.0 (AI visibility studio)" } });
-      if (r.status === 200) {
-        const j = await r.json();
-        /* DOC 2.0 ArtList devolve { articles: [...] } (ou array em formatos legados) */
-        const arr = Array.isArray(j) ? j : (j && j.articles) || [];
-        return Array.isArray(arr) ? arr : [];
-      }
-      if (r.status === 429) { await sleep(6500 + i * 3000); continue; }
-      return null;
-    } catch { return null; }
-  }
-  return null;
+  try {
+    const r = await fetch(u, { headers: { "User-Agent": "NotedStudio/1.0 (AI visibility studio)" } });
+    if (r.status !== 200) return null;
+    const j = await r.json();
+    /* DOC 2.0 ArtList devolve { articles: [...] } (ou array em formatos legados) */
+    const arr = Array.isArray(j) ? j : (j && j.articles) || [];
+    return Array.isArray(arr) ? arr : [];
+  } catch { return null; }
 }
 
 function decodeEnt(s: string): string {
@@ -113,8 +174,11 @@ Deno.serve(async (req: Request) => {
   const prof = Array.isArray(profs) && profs.length ? profs[0] : null;
   if (!prof) return new Response(JSON.stringify({ error: "profile not found" }), { status: 404, headers: h() });
   if (prof.owner_id !== uid) {
+    /* B5: admin do estúdio opera qualquer perfil; senão, dono ou membro (owner/viewer) */
+    const admin = await (await fetch(`${url}/rest/v1/app_users?id=eq.${uid}&select=role`, { headers: H })).json().catch(() => []);
     const mem = await (await fetch(`${url}/rest/v1/members?profile_id=eq.${pid}&user_id=eq.${uid}&select=role`, { headers: H })).json().catch(() => []);
-    if (!Array.isArray(mem) || mem.length === 0) return new Response(JSON.stringify({ error: "forbidden" }), { status: 403, headers: h() });
+    const isAdm = Array.isArray(admin) && admin.length === 1 && admin[0].role === "admin";
+    if (!isAdm && (!Array.isArray(mem) || mem.length === 0)) return new Response(JSON.stringify({ error: "forbidden" }), { status: 403, headers: h() });
   }
 
   /* --- rate guard: no máx. 1 varredura / 5s por perfil --- */
@@ -126,23 +190,48 @@ Deno.serve(async (req: Request) => {
   const eenc = encodeURIComponent(entity);
   const started = new Date().toISOString();
 
-  /* --- coleta (GDELT primária → fallback Google News RSS) --- */
+  /* --- coleta: cascade de fontes grátis p/ sempre.
+     gnews (primária, match exato) → bing (2ª, IP costuma passar) →
+     hn (3ª, cobertura tech) → gdelt (4ª, traz tone/sentimento mas 429 frequente
+     na egress compartilhada). Google bloqueia IP datacenter de forma
+     intermitente (503) — por isso o cascade. */
   let rows: Array<{ title: string; url: string; domain: string; excerpt: string; published_at: string | null; tone: number | null }> = [];
   let source = "none";
-  const g = await gdelt(entity);
-  if (g) {
-    source = "gdelt";
-    for (const it of g) {
+  const gn = await gnews(entity);
+  if (gn) {
+    source = "gnews";
+    for (const it of gn) {
       if (!it || !it.url || !it.title) continue;
-      rows.push({ title: String(it.title), url: String(it.url), domain: String(it.domain || "unknown"), excerpt: "", published_at: parseSeen(it.seendate), tone: it.tone != null ? Math.round(Number(it.tone) * 100) / 100 : null });
+      rows.push({ title: it.title, url: it.url, domain: it.domain, excerpt: it.excerpt, published_at: it.pub ? new Date(it.pub).toISOString() : null, tone: null });
     }
-  } else {
-    const gn = await gnews(entity);
-    if (gn) {
-      source = "gnews";
-      for (const it of gn) {
+  }
+  if (!rows.length) {
+    const bn = await bingnews(entity);
+    if (bn) {
+      source = "bing";
+      for (const it of bn) {
         if (!it || !it.url || !it.title) continue;
         rows.push({ title: it.title, url: it.url, domain: it.domain, excerpt: it.excerpt, published_at: it.pub ? new Date(it.pub).toISOString() : null, tone: null });
+      }
+    }
+  }
+  if (!rows.length) {
+    const hn = await hnsearch(entity);
+    if (hn) {
+      source = "hn";
+      for (const it of hn) {
+        if (!it || !it.url || !it.title) continue;
+        rows.push({ title: it.title, url: it.url, domain: it.domain, excerpt: it.excerpt, published_at: it.pub, tone: null });
+      }
+    }
+  }
+  if (!rows.length) {
+    const g = await gdelt(entity);
+    if (g) {
+      source = "gdelt";
+      for (const it of g) {
+        if (!it || !it.url || !it.title) continue;
+        rows.push({ title: String(it.title), url: String(it.url), domain: String(it.domain || "unknown"), excerpt: "", published_at: parseSeen(it.seendate), tone: it.tone != null ? Math.round(Number(it.tone) * 100) / 100 : null });
       }
     }
   }
@@ -162,8 +251,9 @@ Deno.serve(async (req: Request) => {
       headers: Object.assign({}, H, { Prefer: "resolution=ignore-duplicates,return=representation" }),
       body: JSON.stringify(payload)
     });
-    inserted = ins.status === 201 ? await ins.json().catch(() => []) : [];
-    if (ins.status !== 201) { insErr = "insert " + ins.status; inserted = []; }
+    /* 409 = todas as linhas eram duplicatas (re-varredura sem novidade) — sucesso, não erro */
+    inserted = (ins.status === 201 || ins.status === 409) ? await ins.json().catch(() => []) : [];
+    if (ins.status !== 201 && ins.status !== 409) { insErr = "insert " + ins.status; inserted = []; }
   }
 
   /* --- log da varredura --- */
