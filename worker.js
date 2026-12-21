@@ -171,10 +171,16 @@ if (u.pathname === "/_ai" && request.method === "POST") {
     const messages = (b && Array.isArray(b.messages)) ? b.messages : [];
     const model = (b && typeof b.model === "string" && b.model) || "@cf/openai/gpt-oss-20b";
     if (!messages.length) return new Response(JSON.stringify({ error: "messages required" }), { status: 400, headers: { "content-type": "application/json" } });
-    const res = await env.AI.run(model, { messages });
-    const text = (res && res.result && res.result.message && res.result.message.content
-      ? res.result.message.content.map((c) => c.text || "").join("")
-      : "") || "";
+    const res = await env.AI.run(model, { messages, max_tokens: 1024 });
+    /* gpt-oss é reasoning: o "pensamento" consome tokens e pode vir em itens
+       {reasoning} com .text vazio — pega o ÚLTIMO item com texto não vazio,
+       aceitando os dois shapes (result.message.content | result.content) */
+    const r2 = (res && res.result) || {};
+    const cands = [r2.message && r2.message.content, r2.content].filter((x) => Array.isArray(x));
+    let text = "";
+    for (const arr of cands) for (const c of arr) {
+      if (c && typeof c.text === "string" && c.text.trim()) text = c.text;
+    }
     return new Response(JSON.stringify({ ok: !!text, text, model }), { headers: { "content-type": "application/json" } });
   } catch (e) {
     return new Response(JSON.stringify({ error: String((e && e.message) || e) }), { status: 502, headers: { "content-type": "application/json" } });
