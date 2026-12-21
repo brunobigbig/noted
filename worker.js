@@ -174,17 +174,20 @@ if (u.pathname === "/_ai" && request.method === "POST") {
     /* reasoning_effort: "low" — o gpt-oss é reasoning model e com o default
        (medium) o "pensamento" devora o budget de max_tokens e o texto chega vazio */
     const res = await env.AI.run(model, { messages, max_tokens: 1024, reasoning_effort: "low" });
-    /* gpt-oss é reasoning: o "pensamento" consome tokens e pode vir em itens
-       {reasoning} com .text vazio — pega o ÚLTIMO item com texto não vazio,
-       aceitando os dois shapes (result.message.content | result.content) */
-    const r2 = (res && res.result) || {};
-    const cands = [r2.message && r2.message.content, r2.content].filter((x) => Array.isArray(x));
+    /* gpt-oss devolve shape OpenAI (choices[].message.content = string);
+       modelos meta/llama devolvem shape Workers AI (result.message.content = [{text}]) */
     let text = "";
-    for (const arr of cands) for (const c of arr) {
-      if (c && typeof c.text === "string" && c.text.trim()) text = c.text;
+    if (res && Array.isArray(res.choices)) {
+      text = res.choices.map((c) => (c && c.message && typeof c.message.content === "string" ? c.message.content : "")).join("").trim();
+    } else {
+      const r2 = (res && res.result) || {};
+      const cands = [r2.message && r2.message.content, r2.content].filter((x) => Array.isArray(x));
+      for (const arr of cands) for (const c of arr) {
+        if (c && typeof c.text === "string" && c.text.trim()) text = c.text;
+      }
+      if (text) text = text.trim();
     }
-    /* dbg (temp, removido no fix final): texto vazio → devolve o shape bruto truncado */
-    return new Response(JSON.stringify(text ? { ok: true, text, model } : { ok: false, model, dbg: JSON.stringify(res).slice(0, 500) }), { headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify({ ok: !!text, text, model }), { headers: { "content-type": "application/json" } });
   } catch (e) {
     return new Response(JSON.stringify({ error: String((e && e.message) || e) }), { status: 502, headers: { "content-type": "application/json" } });
   }
