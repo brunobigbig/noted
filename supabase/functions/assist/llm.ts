@@ -1,7 +1,7 @@
 /* llm — cascade LLM $0 (duração > custo zero: se um free tier morrer,
    reordena em UM lugar — Brave e HF já morreram em 2026).
    1) Gemini flash-lite (500 req/dia por projeto GCP, sem cartão)
-   2) Groq gpt-oss-20b (10 RPM / 100 req/dia por modelo, sem cartão)
+   2) Groq openai/gpt-oss-20b (10 RPM / 100 req/dia por modelo, sem cartão)
    3) CF Workers AI (10.000 neurons/dia, reset 00:00 UTC — nosso worker /_ai,
       autenticado via service role JWT — o caller já o tem)
    Chaves vêm de secret_store (só server-side). Sem chave → elo pulado. */
@@ -62,7 +62,7 @@ export async function ask(opts: {
       const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + keys.GROQ_API_KEY },
-        body: JSON.stringify({ model: "gpt-oss-20b", messages: [{ role: "system", content: opts.system }, ...opts.messages], max_tokens: maxTokens, temperature: 0.4 })
+        body: JSON.stringify({ model: "openai/gpt-oss-20b", messages: [{ role: "system", content: opts.system }, ...opts.messages], max_tokens: maxTokens, temperature: 0.4 })
       });
       if (r.status === 200) {
         const j = await r.json().catch(() => null);
