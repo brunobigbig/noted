@@ -9,6 +9,7 @@ jobs:
   e2e:
     name: E2E (página publicada no ar)
     runs-on: ubuntu-latest
+    needs: deploy
     steps:
       - uses: actions/checkout@v4
 

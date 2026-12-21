@@ -42,6 +42,14 @@ function assertSecHeaders(name, r) {
 await check("root — headers de segurança", async () => assertSecHeaders("root", await get("/")));
 await check("/app/ responde 200 + headers de segurança", async () => assertSecHeaders("/app/", await get("/app/")));
 
+/* /_ai (proxy p/ Workers AI, 3º elo da cascade LLM): sem segredo → 401;
+   segredo errado → 401. 503 = rota sem segredo configurado (regressão de deploy). */
+await check("/_ai sem segredo → 401", async () => {
+  const r = await fetch(BASE + "/_ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: [] }), signal: AbortSignal.timeout(15000) });
+  assert.equal(r.status, 401, "esperado 401, veio " + r.status);
+  await r.text();
+});
+
 let slugs = [];
 await check("sitemap.xml válido (raiz + /p/ publicados)", async () => {
   const r = await get("/sitemap.xml");

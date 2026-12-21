@@ -311,6 +311,19 @@ a.f-title:hover{color:var(--hl)}
   .f-tags{width:100%;justify-content:flex-start}
   .kpis{grid-template-columns:1fr 1fr}
 }
+/* Noted Assistant — chat */
+.as-msgs{max-height:56vh;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:.4rem 0 1rem}
+.as-msg{max-width:86%;padding:.65rem .95rem;border-radius:12px;font:400 .875rem/1.55 var(--fb);white-space:pre-wrap;word-wrap:break-word}
+.as-u{align-self:flex-end;background:var(--hl-soft);border:1px solid var(--line);border-bottom-right-radius:4px}
+.as-a{align-self:flex-start;background:var(--paper-2);border:1px solid var(--line);border-bottom-left-radius:4px}
+.as-msg .as-src{margin-top:.45rem;font:500 .625rem var(--fm);letter-spacing:.08em;text-transform:uppercase;color:var(--g3)}
+.as-row{display:flex;gap:.5rem;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:1rem}
+.as-row input{flex:1;min-width:200px;background:var(--deep);border:1px solid var(--line);border-radius:.55rem;color:var(--ink);font:400 .9375rem var(--fb);padding:.7em .9em}
+.as-row input:focus{outline:none;border-color:var(--hl)}
+/* Performance (PSI) */
+.perf-row{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.4rem}
+.perf-chip{display:inline-flex;flex-direction:column;gap:.15rem;border:1px solid var(--line);border-radius:10px;padding:.5rem .8rem;min-width:72px;font:500 .6875rem var(--fm);letter-spacing:.08em;text-transform:uppercase;color:var(--g3)}
+.perf-chip b{font:600 1.0625rem var(--fb);color:var(--ink)}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important}
   .rv{opacity:1;transform:none}

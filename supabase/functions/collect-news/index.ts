@@ -2,8 +2,11 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 /* collect-news — varredura de notícias sob demanda (regra $0: sem cron, roda só quando o portal pede)
    1 chamada = 1 entidade (perfil ou concorrente), janela 90d.
+   B6: locale do perfil (profiles.news_locale) dirige gnews/bing
+   (en-US → hl=en-US&gl=US; pt-BR → hl=pt-BR&gl=BR) e, para pt-BR,
+   entra o RSS direto de mídia BR (Exame/InfoMoney/Estadão/UOL/Valor).
    Fontes (cascade, todas grátis p/ sempre/sem chave):
-   Google News RSS → Bing News RSS → Hacker News (Algolia) → GDELT DOC 2.0.
+   Google News RSS → Bing News RSS → [RSS mídia BR, só pt-BR] → Hacker News (Algolia) → GDELT DOC 2.0.
    (Google bloqueia IP de datacenter de forma intermitente; o cascade garante fonte.)
    Escreve (service role): mentions_news (dedupe por url) + scan_runs (log)
    Entidade principal (nome do perfil): + nbi_snapshots (NBI) + alerts (diff) + source_profiles (radar).
@@ -35,10 +38,12 @@ function parseSeen(s: string | null | undefined): string | null {
 
 /* Bing News RSS — sem chave, sem quota documentada; o link vem encaixotado num
    redirect (apiclick.aspx?url=...) de onde se extrai a URL real. */
-async function bingnews(entity: string): Promise<Array<any> | null> {
+async function bingnews(entity: string, loc: string): Promise<Array<any> | null> {
   try {
+    const mkt = loc === "pt-BR" ? "pt-BR" : "en-US";
+    const setlang = loc === "pt-BR" ? "pt-BR" : "en";
     const u = "https://www.bing.com/news/search?q=" + encodeURIComponent('"' + entity + '"') +
-      "&format=rss&count=50&mkt=en-US&setlang=en";
+      "&format=rss&count=50&mkt=" + mkt + "&setlang=" + setlang;
     const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0 (compatible; NotedStudio/1.0; AI visibility monitor)" } });
     if (r.status !== 200) return null;
     const xml = await r.text();
@@ -116,10 +121,10 @@ function decodeEnt(s: string): string {
     .replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ");
 }
 
-async function gnews(entity: string): Promise<Array<any> | null> {
+async function gnews(entity: string, loc: string): Promise<Array<any> | null> {
   try {
-    const u = "https://news.google.com/rss/search?q=" + encodeURIComponent('"' + entity + '" when:90d') +
-      "&hl=en-US&gl=US&ceid=US:en";
+    const geo = loc === "pt-BR" ? "hl=pt-BR&gl=BR&ceid=BR:pt-419" : "hl=en-US&gl=US&ceid=US:en";
+    const u = "https://news.google.com/rss/search?q=" + encodeURIComponent('"' + entity + '" when:90d') + "&" + geo;
     const r = await fetch(u);
     if (r.status !== 200) return null;
     const xml = await r.text();
@@ -142,6 +147,49 @@ async function gnews(entity: string): Promise<Array<any> | null> {
       });
     }
     return out;
+  } catch { return null; }
+}
+
+/* RSS direto de mídia BR (B6) — sem chave, sem quota; feed geral de cada veículo
+   filtrado pelo nome da entidade (match normalizado, sem acento). Cobertura
+   PT-BR que gnews/bing perdem (viés de índice) — vale p/ perfis pt-BR. */
+const BR_FEEDS: Array<{ name: string; url: string }> = [
+  { name: "exame.com", url: "https://exame.com/feed/" },
+  { name: "infomoney.com.br", url: "https://www.infomoney.com.br/feed/" },
+  { name: "estadao.com.br", url: "https://www.estadao.com.br/feed/ultimas" },
+  { name: "uol.com.br", url: "https://www.uol.com.br/ultimas-noticias/feed/" },
+  { name: "valor.globo.com", url: "https://valor.globo.com/rss/ultimas-noticias.xml" }
+];
+const normBr = (s: string) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+async function rssbr(entity: string): Promise<Array<any> | null> {
+  const target = normBr(entity).trim();
+  if (target.length < 3) return null;
+  try {
+    const results = await Promise.all(BR_FEEDS.map(async (f) => {
+      try {
+        const r = await fetch(f.url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; NotedStudio/1.0; AI visibility monitor)" }, signal: AbortSignal.timeout(12000) });
+        if (r.status !== 200) return [];
+        const xml = await r.text();
+        const out: Array<{ title: string; url: string; pub: string; domain: string; excerpt: string }> = [];
+        const re = /<item>([\s\S]*?)<\/item>/g;
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(xml)) && out.length < 50) {
+          const b = m[1];
+          const pick = (tag: string) => {
+            const mm = b.match(new RegExp("<" + tag + "[^>]*>([\\s\\S]*?)</" + tag + ">"));
+            return mm ? decodeEnt(mm[1]) : "";
+          };
+          const title = pick("title");
+          const desc = pick("description").replace(/<[^>]+>/g, " ").trim();
+          if (!title) continue;
+          if (target && (normBr(title).includes(target) || normBr(desc).includes(target))) {
+            out.push({ title, url: pick("link"), pub: pick("pubDate"), domain: f.name, excerpt: desc.slice(0, 300) });
+          }
+        }
+        return out;
+      } catch { return []; }
+    }));
+    return results.flat().slice(0, 100);
   } catch { return null; }
 }
 
@@ -169,7 +217,7 @@ Deno.serve(async (req: Request) => {
   if (!pid || !entity) return new Response(JSON.stringify({ error: "profile_id and entity required" }), { status: 400, headers: h() });
 
   /* --- permissão: dono do perfil ou membro (owner/viewer) --- */
-  const profR = await fetch(`${url}/rest/v1/profiles?id=eq.${pid}&select=id,name,owner_id`, { headers: H });
+  const profR = await fetch(`${url}/rest/v1/profiles?id=eq.${pid}&select=id,name,owner_id,news_locale`, { headers: H });
   const profs = await profR.json().catch(() => []);
   const prof = Array.isArray(profs) && profs.length ? profs[0] : null;
   if (!prof) return new Response(JSON.stringify({ error: "profile not found" }), { status: 404, headers: h() });
@@ -189,29 +237,41 @@ Deno.serve(async (req: Request) => {
 
   const eenc = encodeURIComponent(entity);
   const started = new Date().toISOString();
+  const loc = prof.news_locale === "pt-BR" ? "pt-BR" : "en-US";
+  const lang = loc === "pt-BR" ? "pt" : "en";
 
   /* --- coleta: cascade de fontes grátis p/ sempre.
      gnews (primária, match exato) → bing (2ª, IP costuma passar) →
      hn (3ª, cobertura tech) → gdelt (4ª, traz tone/sentimento mas 429 frequente
      na egress compartilhada). Google bloqueia IP datacenter de forma
      intermitente (503) — por isso o cascade. */
-  let rows: Array<{ title: string; url: string; domain: string; excerpt: string; published_at: string | null; tone: number | null }> = [];
+  let rows: Array<{ title: string; url: string; domain: string; excerpt: string; published_at: string | null; tone: number | null; lang: string | null }> = [];
   let source = "none";
-  const gn = await gnews(entity);
+  const gn = await gnews(entity, loc);
   if (gn) {
     source = "gnews";
     for (const it of gn) {
       if (!it || !it.url || !it.title) continue;
-      rows.push({ title: it.title, url: it.url, domain: it.domain, excerpt: it.excerpt, published_at: it.pub ? new Date(it.pub).toISOString() : null, tone: null });
+      rows.push({ title: it.title, url: it.url, domain: it.domain, excerpt: it.excerpt, published_at: it.pub ? new Date(it.pub).toISOString() : null, tone: null, lang });
     }
   }
   if (!rows.length) {
-    const bn = await bingnews(entity);
+    const bn = await bingnews(entity, loc);
     if (bn) {
       source = "bing";
       for (const it of bn) {
         if (!it || !it.url || !it.title) continue;
-        rows.push({ title: it.title, url: it.url, domain: it.domain, excerpt: it.excerpt, published_at: it.pub ? new Date(it.pub).toISOString() : null, tone: null });
+        rows.push({ title: it.title, url: it.url, domain: it.domain, excerpt: it.excerpt, published_at: it.pub ? new Date(it.pub).toISOString() : null, tone: null, lang });
+      }
+    }
+  }
+  if (!rows.length && loc === "pt-BR") {
+    const br = await rssbr(entity);
+    if (br) {
+      source = "rssbr";
+      for (const it of br) {
+        if (!it || !it.url || !it.title) continue;
+        rows.push({ title: it.title, url: it.url, domain: it.domain, excerpt: it.excerpt, published_at: it.pub ? new Date(it.pub).toISOString() : null, tone: null, lang });
       }
     }
   }
@@ -221,7 +281,7 @@ Deno.serve(async (req: Request) => {
       source = "hn";
       for (const it of hn) {
         if (!it || !it.url || !it.title) continue;
-        rows.push({ title: it.title, url: it.url, domain: it.domain, excerpt: it.excerpt, published_at: it.pub, tone: null });
+        rows.push({ title: it.title, url: it.url, domain: it.domain, excerpt: it.excerpt, published_at: it.pub, tone: null, lang: null });
       }
     }
   }
@@ -231,7 +291,7 @@ Deno.serve(async (req: Request) => {
       source = "gdelt";
       for (const it of g) {
         if (!it || !it.url || !it.title) continue;
-        rows.push({ title: String(it.title), url: String(it.url), domain: String(it.domain || "unknown"), excerpt: "", published_at: parseSeen(it.seendate), tone: it.tone != null ? Math.round(Number(it.tone) * 100) / 100 : null });
+        rows.push({ title: String(it.title), url: String(it.url), domain: String(it.domain || "unknown"), excerpt: "", published_at: parseSeen(it.seendate), tone: it.tone != null ? Math.round(Number(it.tone) * 100) / 100 : null, lang: null });
       }
     }
   }
@@ -243,7 +303,7 @@ Deno.serve(async (req: Request) => {
     const payload = rows.map((x) => ({
       profile_id: pid, owner_id: prof.owner_id, entity, source,
       domain: x.domain, title: x.title.slice(0, 400), url: x.url, excerpt: x.excerpt || null,
-      language: null, country: null, tone: x.tone, sentiment: sentOf(x.tone),
+      language: x.lang, country: null, tone: x.tone, sentiment: sentOf(x.tone),
       published_at: x.published_at
     }));
     const ins = await fetch(`${url}/rest/v1/mentions_news`, {

@@ -392,6 +392,7 @@ function render(kind){
   if(kind === "pulse") renderPulse(m);
   else if(kind === "mentions") renderMentions(m);
   else if(kind === "alerts") renderAlerts(m);
+  else if(kind === "assistant") renderAssistant(m);
   else if(kind === "radar") renderRadar(m);
   else if(kind === "overview") renderOverview(m);
   else if(kind === "report") renderReport(m);
@@ -466,7 +467,10 @@ function renderReport(m){
     '<button data-f="ment">' + esc(t("rep_f_ment")) + '</button>' +
     '<button data-f="err">' + esc(t("rep_f_err")) + '</button>' +
     '<span class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input id="ansSearch" type="search" placeholder="' + esc(t("rep_search")) + '" autocomplete="off"></span>' +
-  '</div><div id="ansList"></div>';
+  '</div>' +
+  '<div class="card rv mt-md"><p class="eyebrow">' + esc(t("perf_title")) + '</p><p class="sub">' + esc(t("perf_d")) + '</p>' +
+  '<div id="perfBody"><button class="btn" id="perfRun" type="button">' + esc(t("perf_run")) + '</button> <span id="perfMeta" class="sub"></span></div></div>' +
+  '<div id="ansList"></div>';
   Array.prototype.forEach.call(m.querySelectorAll("#ansFilters button"), function(b){
     b.addEventListener("click", function(){
       state.filter = b.dataset.f;
@@ -481,7 +485,34 @@ function renderReport(m){
     clearTimeout(st);
     st = setTimeout(function(){ state.search = v.trim().toLowerCase(); fillAnswers(rep); }, 300);
   });
+  /* Performance (PSI, grátis c/ chave GCP): sob demanda, sem persistir */
+  var pWeb = state.profile && state.profile.website;
+  var perfBtn = $("#perfRun");
+  if(perfBtn){
+    if(!pWeb){ perfBtn.disabled = true; perfBtn.title = t("perf_noweb"); }
+    perfBtn.addEventListener("click", function(){
+      perfBtn.disabled = true;
+      $("#perfMeta").textContent = " " + t("perf_running");
+      sb.functions.invoke("psi", { body: { website: pWeb } }).then(function(r){
+        var d = r.data || {};
+        if(!d.ok){ $("#perfMeta").textContent = " " + t(d.error === "psi key not configured" ? "perf_noke" : "perf_err"); return; }
+        $("#perfMeta").innerHTML = perfMetaHtml(d);
+      }).catch(function(){ $("#perfMeta").textContent = " " + t("perf_err"); })
+        .then(function(){ perfBtn.disabled = false; });
+    });
+  }
   fillAnswers(rep);
+}
+function perfMetaHtml(d){
+  var chip = function(k, v){ return '<span class="perf-chip"><b>' + esc(v) + '</b>' + esc(k) + '</span>'; };
+  var html = '<div class="perf-row">' +
+    chip("PERF", d.score == null ? "—" : d.score + "/100") +
+    chip("LCP", d.lcp || "—") + chip("CLS", d.cls || "—") + chip("TBT", d.tbt || "—") + chip("FCP", d.fcp || "—") +
+  '</div>';
+  if(d.insights && d.insights.length){
+    html += '<p class="sub" style="margin-top:.6rem">' + d.insights.map(function(i){ return esc(i.label) + (i.saved ? ' (≈' + i.saved + ' ms)' : ''); }).join(" · ") + '</p>';
+  }
+  return html;
 }
 function fillAnswers(rep){
   var box = $("#ansList"); if(!box) return;
@@ -774,7 +805,7 @@ function feedRows(){
   var out = [];
   (state.pulse.mentions || []).forEach(function(x){
     if(p && x.entity !== p.name) return; /* menções = só sobre você; concorrentes vão no ranking */
-    out.push({ kind: "news", sent: x.sentiment || "neu", tone: x.tone, when: x.published_at ? new Date(x.published_at).getTime() : null, title: x.title, sub: x.domain, url: x.url, src: x.source === "gnews" ? "m_gnews" : x.source === "bing" ? "m_bing" : x.source === "hn" ? "m_hn" : "m_gdelt" });
+    out.push({ kind: "news", sent: x.sentiment || "neu", tone: x.tone, when: x.published_at ? new Date(x.published_at).getTime() : null, title: x.title, sub: x.domain, url: x.url, src: x.source === "gnews" ? "m_gnews" : x.source === "bing" ? "m_bing" : x.source === "hn" ? "m_hn" : x.source === "rssbr" ? "m_rssbr" : "m_gdelt" });
   });
   (state.repAnswers || []).forEach(function(a){
     if(!a.mentioned) return;
@@ -958,6 +989,10 @@ function renderSettings(m){
         '<option value="person"' + (p.kind === "person" ? " selected" : "") + '>' + esc(t("set_person")) + '</option>' +
       '</select></div>' +
     '</div>' +
+    '<div class="field"><label for="fLocale">' + esc(t("set_locale")) + '</label><select id="fLocale">' +
+      '<option value="en-US"' + (p.news_locale === "pt-BR" ? "" : " selected") + '>' + esc(t("set_locale_en")) + '</option>' +
+      '<option value="pt-BR"' + (p.news_locale === "pt-BR" ? " selected" : "") + '>' + esc(t("set_locale_pt")) + '</option>' +
+    '</select><p class="hint">' + esc(t("set_locale_h")) + '</p></div>' +
     '<div class="field"><label for="fWeb">' + esc(t("set_web")) + '</label><input id="fWeb" type="url" placeholder="https://" value="' + esc(p.website || "") + '"></div>' +
     '<div class="field"><label for="fKw">' + esc(t("set_kw")) + '</label><input id="fKw" value="' + esc((p.keywords || []).join(", ")) + '"><p class="hint">' + esc(t("set_kw_h")) + '</p></div>' +
     '<div class="field"><label for="fComp">' + esc(t("set_comp")) + '</label><input id="fComp" value="' + esc((p.competitors || []).join(", ")) + '"><p class="hint">' + esc(t("set_comp_h")) + '</p></div>' +
@@ -978,6 +1013,7 @@ function renderSettings(m){
     var payload = {
       name: $("#fName").value.trim(),
       kind: $("#fKind").value,
+      news_locale: $("#fLocale").value,
       website: $("#fWeb").value.trim() || null,
       keywords: csv($("#fKw").value),
       competitors: csv($("#fComp").value),
@@ -998,6 +1034,87 @@ function renderSettings(m){
   });
 }
 
+/* ---------- Noted Assistant — chat multilíngue + modo sugestão ----------
+   Idioma: o backend responde no idioma do cliente (system prompt) — a UI
+   só localiza os próprios rótulos. RLS: cliente vê só o próprio histórico. */
+function renderAssistant(m){
+  var p = state.profile;
+  if(!p){ renderOverview(m); return; }
+  setCrumb(t("nav_assistant"));
+  head(m, "Noted Assistant", t("as_sub"));
+  state.assist = state.assist || { msgs: [], busy: false, loaded: false };
+  m.innerHTML +=
+  '<div class="card rv max46">' +
+    '<div id="asMsgs" class="as-msgs">' + asMsgHtml() + '</div>' +
+    '<div class="as-row">' +
+      '<input id="asInput" type="text" maxlength="2000" placeholder="' + esc(t("as_ph")) + '" autocomplete="off">' +
+      '<button class="btn btn-hl" id="asAsk" type="button">' + esc(t("as_ask")) + '</button>' +
+      '<button class="btn" id="asSug" type="button" title="' + esc(t("as_sug_h")) + '">' + esc(t("as_suggest")) + '</button>' +
+    '</div>' +
+  '</div>';
+  var inp = $("#asInput");
+  inp.addEventListener("keydown", function(ev){ if(ev.key === "Enter" && !ev.shiftKey){ ev.preventDefault(); asSend("chat"); } });
+  $("#asAsk").addEventListener("click", function(){ asSend("chat"); });
+  $("#asSug").addEventListener("click", function(){ asSend("feedback"); });
+  if(!state.assist.loaded){
+    state.assist.loaded = true;
+    sb.from("chat_messages").select("role,content,provider").eq("profile_id", p.id).order("created_at", { ascending: true }).limit(50)
+      .then(function(r){
+        if(state.profile && state.profile.id !== p.id) return;
+        if(r.error) throw r.error;
+        state.assist.msgs = (r.data || []).map(function(x){ return { role: x.role, text: x.content, src: x.provider || "" }; });
+        paintChat();
+      }).catch(function(){ state.assist.loaded = false; });
+  }
+}
+function asMsgHtml(){
+  var msgs = (state.assist && state.assist.msgs) || [];
+  if(!msgs.length) return '<div class="empty"><p>' + esc(t("as_empty")) + '</p></div>';
+  return msgs.map(function(x){
+    var cls = x.role === "user" ? "as-u" : "as-a";
+    return '<div class="as-msg ' + cls + '">' + esc(x.text) +
+      (x.role === "assistant" && x.src ? '<div class="as-src">' + esc(x.src) + '</div>' : '') + '</div>';
+  }).join("");
+}
+function paintChat(){
+  var box = $("#asMsgs"); if(!box) return;
+  box.innerHTML = asMsgHtml();
+  box.scrollTop = box.scrollHeight;
+}
+function asSend(mode){
+  var p = state.profile, inp = $("#asInput");
+  var text = (inp && inp.value || "").trim();
+  if(!text || state.assist.busy) return;
+  state.assist.busy = true;
+  inp.value = "";
+  var bA = $("#asAsk"), bS = $("#asSug"); if(bA) bA.disabled = true; if(bS) bS.disabled = true;
+  state.assist.msgs.push({ role: "user", text: text });
+  state.assist.msgs.push({ role: "assistant", text: "…", pending: true });
+  paintChat();
+  sb.functions.invoke("assist", { body: { profile_id: p.id, message: text, mode: mode } }).then(function(r){
+    if(state.profile && state.profile.id !== p.id) return; /* perfil trocou no meio — descarta */
+    var d = r.data || {};
+    var last = state.assist.msgs[state.assist.msgs.length - 1];
+    if(last && last.pending){
+      if(d.ok){
+        last.text = d.text || "";
+        last.src = d.provider ? d.provider + (d.sources && d.sources.length ? " · " + d.sources.join("+") : "") : "";
+        delete last.pending;
+      } else { last.text = t("as_err"); last.err = true; delete last.pending; }
+    }
+    paintChat();
+  }).catch(function(){
+    if(state.profile && state.profile.id !== p.id) return;
+    var last = state.assist.msgs[state.assist.msgs.length - 1];
+    if(last && last.pending){ last.text = t("as_err"); last.err = true; delete last.pending; }
+    paintChat();
+  }).then(function(){
+    state.assist.busy = false;
+    var a = $("#asAsk"), s = $("#asSug"); if(a) a.disabled = false; if(s) s.disabled = false;
+    if($("#asInput")) $("#asInput").focus();
+  });
+}
+
 /* ---------- B5: Studio (só admin) — clientes + criação de contas ---------- */
 function renderStudio(m){
   if(state.role !== "admin"){ setNav("pulse"); return; }
@@ -1013,6 +1130,9 @@ function renderStudio(m){
         '<div class="field"><label for="ncKind">' + esc(t("set_kind")) + '</label><select id="ncKind">' +
           '<option value="company">' + esc(t("set_company")) + '</option><option value="person">' + esc(t("set_person")) + '</option></select></div>' +
       '</div>' +
+      '<div class="field"><label for="ncLocale">' + esc(t("set_locale")) + '</label><select id="ncLocale">' +
+        '<option value="en-US">' + esc(t("set_locale_en")) + '</option><option value="pt-BR">' + esc(t("set_locale_pt")) + '</option>' +
+      '</select><p class="hint">' + esc(t("set_locale_h")) + '</p></div>' +
       '<div class="field"><label for="ncWeb">' + esc(t("set_web")) + '</label><input id="ncWeb" type="url" placeholder="https://"></div>' +
       '<div class="field"><label for="ncKw">' + esc(t("set_kw")) + '</label><input id="ncKw"><p class="hint">' + esc(t("set_kw_h")) + '</p></div>' +
       '<div class="field"><label for="ncComp">' + esc(t("set_comp")) + '</label><input id="ncComp"><p class="hint">' + esc(t("set_comp_h")) + '</p></div>' +
@@ -1032,6 +1152,9 @@ function renderStudio(m){
       '<div class="field"><label for="naCode">' + esc(t("st_code")) + '</label><input id="naCode" required></div>' +
       '<button class="btn" type="submit">' + esc(t("st_create_admin")) + '</button>' +
     '</form></div>' +
+  '</div>' +
+  '<div class="card rv mt-md"><p class="eyebrow">' + esc(t("st_fb")) + '</p><p class="sub">' + esc(t("st_fb_d")) + '</p>' +
+    '<div id="stFbList"><div class="spin" role="status">' + esc(t("loading")) + '</div></div>' +
   '</div>';
 
   function createAccount(body, form, okKey){
@@ -1056,7 +1179,7 @@ function renderStudio(m){
     createAccount({
       role: "client",
       name: $("#ncCName").value.trim(), email: $("#ncCEmail").value.trim(), password: $("#ncCPw").value,
-      profile: { name: $("#ncName").value.trim(), kind: $("#ncKind").value, website: $("#ncWeb").value.trim(),
+      profile: { name: $("#ncName").value.trim(), kind: $("#ncKind").value, news_locale: $("#ncLocale").value, website: $("#ncWeb").value.trim(),
                  keywords: csv($("#ncKw").value), competitors: csv($("#ncComp").value) }
     }, ev.target, "st_done_client");
   });
@@ -1068,6 +1191,37 @@ function renderStudio(m){
     }, ev.target, "st_done_admin");
   });
   loadStudioData();
+  loadStudioFeedback();
+}
+function loadStudioFeedback(){
+  var box = $("#stFbList"); if(!box) return;
+  sb.from("feedback").select("id,category,structured,raw,status,created_at,profiles(name)").order("created_at", { ascending: false }).limit(30)
+    .then(function(r){
+      if(r.error) throw r.error;
+      var list = r.data || [];
+      if(!list.length){ box.innerHTML = '<div class="empty"><p>' + esc(t("st_fb_empty")) + '</p></div>'; return; }
+      box.innerHTML = list.map(function(f){
+        var s = f.structured || {};
+        var sum = s.summary || (f.raw || "").slice(0, 140);
+        var opts = ["new","reviewed","done","ignored"].map(function(st){
+          return '<option value="' + st + '"' + (f.status === st ? " selected" : "") + '>' + esc(t("st_fb_" + st)) + '</option>';
+        }).join("");
+        return '<div class="feed-row">' +
+          '<span class="f-when">' + esc(fmtDate(f.created_at)) + '</span>' +
+          '<div class="f-body"><a class="f-title" href="javascript:void(0)">' + esc(sum) + '</a>' +
+          '<span class="f-dom">' + esc(f.profiles && f.profiles.name ? f.profiles.name : "?") + (s.priority ? ' · ' + esc(t("st_fb_prio")) + ' ' + s.priority : "") + '</span></div>' +
+          '<span class="f-tags"><span class="b b-src">' + esc(t("fb_" + (f.category || "other"))) + '</span>' +
+          '<select class="f-status" data-id="' + f.id + '" style="margin-left:8px">' + opts + '</select></span></div>';
+      }).join("");
+      Array.prototype.forEach.call(box.querySelectorAll(".f-status"), function(sel){
+        sel.addEventListener("change", function(ev){
+          ev.stopPropagation();
+          sb.from("feedback").update({ status: sel.value }).eq("id", sel.dataset.id)
+            .then(function(r){ if(r.error) throw r.error; toast(t("set_saved")); })
+            .catch(function(){ toast(t("err_generic")); });
+        });
+      });
+    }).catch(function(){ box.innerHTML = '<div class="empty"><p>' + esc(t("err_generic")) + '</p></div>'; });
 }
 function loadStudioData(){
   var box = $("#stList"); if(!box) return;

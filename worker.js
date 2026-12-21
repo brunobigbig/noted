@@ -146,6 +146,39 @@ export default {
       }
       return withSecurity(new Response(pubHtml, { headers: PAGE_HEADERS }));
     }
+/* /_ai — proxy autenticado p/ Cloudflare Workers AI (10.000 neurons/dia grátis,
+   reset 00:00 UTC, sem cartão). 3º elo da cascade LLM (llm.ts): Gemini → Groq →
+   Workers AI. Auth sem segredo extra: o caller (edge function assist) manda o
+   service role JWT e o worker confere ASSINATURA + role no GoTrue
+   (POST /auth/v1/verify) — quem passa é quem já tem a chave server-side,
+   então não há nova superfície (repo público: segredo estático fora de questão). */
+if (u.pathname === "/_ai" && request.method === "POST") {
+  const caller = (request.headers.get("authorization") || "").replace("Bearer ", "");
+  if (!caller) return new Response("unauthorized", { status: 401 });
+  let okAuth = false;
+  try {
+    const v = await fetch(SUPABASE_URL + "/auth/v1/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY },
+      body: JSON.stringify({ token: caller, role: "service_role" })
+    });
+    okAuth = v.status === 200;
+  } catch { okAuth = false; }
+  if (!okAuth) return new Response("unauthorized", { status: 401 });
+  try {
+    const b = await request.json().catch(() => null);
+    const messages = (b && Array.isArray(b.messages)) ? b.messages : [];
+    const model = (b && typeof b.model === "string" && b.model) || "@cf/meta/llama-3.1-8b-instruct";
+    if (!messages.length) return new Response(JSON.stringify({ error: "messages required" }), { status: 400, headers: { "content-type": "application/json" } });
+    const res = await env.AI.run(model, { messages });
+    const text = (res && res.result && res.result.message && res.result.message.content
+      ? res.result.message.content.map((c) => c.text || "").join("")
+      : "") || "";
+    return new Response(JSON.stringify({ ok: !!text, text, model }), { headers: { "content-type": "application/json" } });
+  } catch (e) {
+    return new Response(JSON.stringify({ error: String((e && e.message) || e) }), { status: 502, headers: { "content-type": "application/json" } });
+  }
+}
     return withSecurity(await env.ASSETS.fetch(request));
   }
 };
