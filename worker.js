@@ -6,6 +6,7 @@ import appHtml from "./app/app.html" with { type: "text" };
 import pubHtml from "./pub-fallback.html" with { type: "text" };
 const PAGE_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=0, must-revalidate" };
 const COLLECT_URL = "https://yrpxhpnorjwzffnlhtqo.supabase.co/functions/v1/collect-rankings";
+const REPORT_URL = "https://yrpxhpnorjwzffnlhtqo.supabase.co/functions/v1/daily-report";
 const SUPABASE_URL = "https://yrpxhpnorjwzffnlhtqo.supabase.co";
 // publishable key (mesma do pub.html) — RLS expõe só conteúdo publicado
 const SUPABASE_KEY = "sb_publishable_j7XBhGE5zmDSbYAzadyuhw_Wz4KGpO7";
@@ -82,11 +83,18 @@ function renderPub(c, u) {
 export default {
   async fetch(request, env) {
     if (request.headers.get("cf-scheduled")) {
+      /* cron 0 11 * * * (08:00 BRT): relatório diário da IA a partir dos dados
+         já guardados — a coleta continua SOB DEMANDA (regra $0); o hook do
+         collect só roda se COLLECT_CRON=1 no env do worker (desligado) */
       try {
-        const r = await fetch(COLLECT_URL, { method: "POST", headers: { "x-trigger-token": env.TRIGGER_TOKEN || "" } });
-        return new Response("collected " + r.status);
+        const r = await fetch(REPORT_URL, { method: "POST", headers: { "x-trigger-token": env.TRIGGER_TOKEN || "" } });
+        if (env.COLLECT_CRON === "1") {
+          const c = await fetch(COLLECT_URL, { method: "POST", headers: { "x-trigger-token": env.TRIGGER_TOKEN || "" } });
+          return new Response("daily " + r.status + " collect " + c.status);
+        }
+        return new Response("daily-report " + r.status);
       } catch (e) {
-        return new Response("collect failed: " + e, { status: 500 });
+        return new Response("daily failed: " + e, { status: 500 });
       }
     }
     const u = new URL(request.url);

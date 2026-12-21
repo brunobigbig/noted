@@ -8,6 +8,9 @@
   "ai": {
     "binding": "AI"
   },
+  "triggers": {
+    "crons": ["0 11 * * *"]
+  },
   "main": "worker.js",
   "assets": {
     "directory": ".",

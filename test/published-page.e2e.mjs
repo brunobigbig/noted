@@ -50,6 +50,14 @@ await check("/_ai sem segredo → 401", async () => {
   await r.text();
 });
 
+/* daily-report (B8: relatório diário da IA, disparado pelo cron do worker):
+   sem token → 401. Token certo roda só o cron (o E2E nunca dispara geração). */
+await check("daily-report sem token → 401", async () => {
+  const r = await fetch("https://yrpxhpnorjwzffnlhtqo.supabase.co/functions/v1/daily-report", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(15000) });
+  assert.equal(r.status, 401, "esperado 401, veio " + r.status);
+  await r.text();
+});
+
 let slugs = [];
 await check("sitemap.xml válido (raiz + /p/ publicados)", async () => {
   const r = await get("/sitemap.xml");

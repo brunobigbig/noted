@@ -453,9 +453,35 @@ function renderOverview(m){
     '</div>' +
   '</div>';
 }
+/* B8: relatório diário da IA (1 por perfil por dia, gerado pelo cron 08:00 BRT
+   a partir dos dados já guardados — RLS: dono/admin lê o próprio) */
+function fillDaily(){
+  var box = $("#dailyCard"); if(!box) return;
+  var pid = state.profile && state.profile.id; if(!pid) return;
+  sb.from("daily_reports").select("text,report_date,provider")
+    .eq("profile_id", pid).order("report_date", { ascending: false }).limit(1).then(function(r){
+    var row = (r.data && r.data[0]) || null;
+    if(!row){
+      box.innerHTML = '<p class="eyebrow">' + esc(t("daily_title")) + '</p><p class="sub">' + esc(t("daily_none")) + '</p>';
+      return;
+    }
+    /* markdown mínimo do relatório: "## Seção" → h3, "- item" → bullet, resto → p */
+    var html = String(row.text || "").split(/\r?\n/).map(function(l){
+      l = l.trim(); if(!l) return "";
+      if(/^##\s+/.test(l)) return "<h3>" + esc(l.replace(/^##\s+/, "")) + "</h3>";
+      if(/^[-•*]\s+/.test(l)) return '<div class="daily-item">• ' + esc(l.replace(/^[-•*]\s+/, "")) + '</div>';
+      return "<p>" + esc(l) + "</p>";
+    }).join("");
+    box.innerHTML = '<p class="eyebrow">' + esc(t("daily_title")) + ' · ' + esc(fmtDate(row.report_date)) + '</p>' +
+      html +
+      '<p class="sub" style="margin-top:.6rem">' + esc(t("daily_by")) + (row.provider ? ' · ' + esc(row.provider) : '') + '</p>';
+  }).catch(function(){ box.style.display = "none"; });
+}
 function renderReport(m){
   setCrumb(t("rep_title"));
   head(m, t("rep_title"));
+  m.innerHTML += '<div id="dailyCard" class="card mt-sm"></div>';
+  fillDaily();
   var rep = state.reports[0];
   if(!rep){
     m.innerHTML += '<div class="card empty"><h3>' + esc(t("rep_empty_t")) + '</h3><p>' + esc(t("rep_empty_d")) + '</p></div>';
