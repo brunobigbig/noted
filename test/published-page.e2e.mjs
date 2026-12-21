@@ -29,6 +29,19 @@ await check("root responde 200", async () => {
   assert.equal(r.status, 200);
 });
 
+/* Headers de segurança (withSecurity no worker.js): toda página HTML passa pelo worker
+   — assets com caminho público (home.html etc.) nunca casam com a URL, então a camada de
+   assets da edge não os serve direto. Regressão aqui falha o build. */
+function assertSecHeaders(name, r) {
+  assert.ok((r.headers.get("content-security-policy") || "").includes("frame-ancestors 'none'"), "CSP frame-ancestors ausente");
+  assert.equal(r.headers.get("x-content-type-options"), "nosniff", "nosniff ausente");
+  assert.equal(r.headers.get("referrer-policy"), "strict-origin-when-cross-origin", "referrer-policy ausente");
+  assert.ok(name, "ok");
+}
+
+await check("root — headers de segurança", async () => assertSecHeaders("root", await get("/")));
+await check("/app/ responde 200 + headers de segurança", async () => assertSecHeaders("/app/", await get("/app/")));
+
 let slugs = [];
 await check("sitemap.xml válido (raiz + /p/ publicados)", async () => {
   const r = await get("/sitemap.xml");
@@ -69,15 +82,7 @@ for (const slug of slugs.slice(0, 5)) {
     assert.ok(!/<script src=/.test(h), "script externo encontrado");
   });
   await check("/p/" + slug + " — CSP dura no meta (default-src 'none')", () => assert.match(h, /default-src 'none'/));
-  /* WARN (não falha o build): headers de segurança do withSecurity — ficam ausentes enquanto
-     o worker no ar estiver atrás do repo (deploy pendente do CLOUDFLARE_API_TOKEN). */
-  const cspH = page.headers.get("content-security-policy") || "";
-  const nosniff = page.headers.get("x-content-type-options");
-  if (cspH.includes("frame-ancestors 'none'") && nosniff === "nosniff") {
-    okCount++; console.log("  ok    /p/" + slug + " — headers de segurança (CSP frame-ancestors + nosniff)");
-  } else {
-    warnCount++; console.log("  WARN  /p/" + slug + " — headers de segurança ausentes no worker no ar (deploy atrás do repo?)");
-  }
+  await check("/p/" + slug + " — headers de segurança (CSP frame-ancestors + nosniff)", () => assertSecHeaders("/p/" + slug, page));
 }
 
 await check("slug inexistente → 200 c/ fallback (shell c/ JS)", async () => {

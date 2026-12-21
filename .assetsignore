@@ -1,5 +1,9 @@
 # wrangler files
 .wrangler
+# páginas HTML servidas pelo worker (headers de segurança) — fora da camada de assets
+/home.html
+/app/app.html
+/pub-fallback.html
 worker.js
 .taste-skill
 supabase

@@ -1,4 +1,10 @@
-/* noted — assets + /p/<slug> (SSR: HTML completo, zero JS) + /sitemap.xml + scheduled (collector sob demanda, sem cron) */
+/* noted — assets + /p/<slug> (SSR: HTML completo, zero JS) + /sitemap.xml + scheduled (collector sob demanda, sem cron)
+   Páginas (/, /app/, /pub) são texto importado e respondidas pelo worker — não existem na
+   camada de assets (ver .assetsignore), então SEMPRE passam por withSecurity (headers). */
+import homeHtml from "./home.html" with { type: "text" };
+import appHtml from "./app/app.html" with { type: "text" };
+import pubHtml from "./pub-fallback.html" with { type: "text" };
+const PAGE_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=0, must-revalidate" };
 const COLLECT_URL = "https://yrpxhpnorjwzffnlhtqo.supabase.co/functions/v1/collect-rankings";
 const SUPABASE_URL = "https://yrpxhpnorjwzffnlhtqo.supabase.co";
 // publishable key (mesma do pub.html) — RLS expõe só conteúdo publicado
@@ -84,6 +90,17 @@ export default {
       }
     }
     const u = new URL(request.url);
+    /* Páginas HTML: respondidas aqui (withSecurity) — não existem na camada de assets,
+       então a edge não tem como servi-las sem rodar este código. */
+    if (u.pathname === "/" || u.pathname === "/index.html") {
+      return withSecurity(new Response(homeHtml, { headers: PAGE_HEADERS }));
+    }
+    if (u.pathname === "/app" || u.pathname === "/app/") {
+      return withSecurity(new Response(appHtml, { headers: PAGE_HEADERS }));
+    }
+    if (u.pathname === "/pub" || u.pathname === "/pub.html") {
+      return withSecurity(new Response(pubHtml, { headers: PAGE_HEADERS }));
+    }
     // sitemap: raiz + todos os /p/ publicados, gerado na hora (não fossiliza, sem cron)
     if (u.pathname === "/sitemap.xml") {
       const base = u.origin;
@@ -125,9 +142,9 @@ export default {
           }
         }
       } catch (e) {
-        /* Supabase fora do ar → fallback: pub.html com JS (browser) */
+        /* Supabase fora do ar → fallback: shell com JS (browser) */
       }
-      return withSecurity(await env.ASSETS.fetch(new Request(u.origin + "/pub", request)));
+      return withSecurity(new Response(pubHtml, { headers: PAGE_HEADERS }));
     }
     return withSecurity(await env.ASSETS.fetch(request));
   }
