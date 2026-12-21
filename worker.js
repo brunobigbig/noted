@@ -171,7 +171,9 @@ if (u.pathname === "/_ai" && request.method === "POST") {
     const messages = (b && Array.isArray(b.messages)) ? b.messages : [];
     const model = (b && typeof b.model === "string" && b.model) || "@cf/openai/gpt-oss-20b";
     if (!messages.length) return new Response(JSON.stringify({ error: "messages required" }), { status: 400, headers: { "content-type": "application/json" } });
-    const res = await env.AI.run(model, { messages, max_tokens: 1024 });
+    /* reasoning_effort: "low" — o gpt-oss é reasoning model e com o default
+       (medium) o "pensamento" devora o budget de max_tokens e o texto chega vazio */
+    const res = await env.AI.run(model, { messages, max_tokens: 1024, reasoning_effort: "low" });
     /* gpt-oss é reasoning: o "pensamento" consome tokens e pode vir em itens
        {reasoning} com .text vazio — pega o ÚLTIMO item com texto não vazio,
        aceitando os dois shapes (result.message.content | result.content) */
