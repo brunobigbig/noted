@@ -82,6 +82,7 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({
         name: String(p.name || "").trim() || name,
         kind: p.kind === "person" ? "person" : "company",
+        news_locale: p.news_locale === "pt-BR" ? "pt-BR" : "en-US",
         website: String(p.website || "").trim() || null,
         keywords: csv(p.keywords),
         competitors: csv(p.competitors),
