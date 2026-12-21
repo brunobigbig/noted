@@ -78,7 +78,7 @@ export async function ask(opts: {
     const r = await fetch("https://noted.noted.workers.dev/_ai", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + svc },
-      body: JSON.stringify({ model: "@cf/meta/llama-3.1-8b-instruct", messages: [{ role: "system", content: opts.system }, ...opts.messages] })
+      body: JSON.stringify({ model: "@cf/openai/gpt-oss-20b", messages: [{ role: "system", content: opts.system }, ...opts.messages] })
     });
     if (r.status === 200) {
       const j = await r.json().catch(() => null);

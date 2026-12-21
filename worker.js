@@ -169,7 +169,7 @@ if (u.pathname === "/_ai" && request.method === "POST") {
   try {
     const b = await request.json().catch(() => null);
     const messages = (b && Array.isArray(b.messages)) ? b.messages : [];
-    const model = (b && typeof b.model === "string" && b.model) || "@cf/meta/llama-3.1-8b-instruct";
+    const model = (b && typeof b.model === "string" && b.model) || "@cf/openai/gpt-oss-20b";
     if (!messages.length) return new Response(JSON.stringify({ error: "messages required" }), { status: 400, headers: { "content-type": "application/json" } });
     const res = await env.AI.run(model, { messages });
     const text = (res && res.result && res.result.message && res.result.message.content
