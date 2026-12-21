@@ -1,5 +1,6 @@
 var I18N = {
 en:{
+doc_title:"NOTED — AI Visibility Studio · Boston",doc_desc:"We make sure the AI cites you. 30 purchase questions. Four engines. 120 verbatim answers. A human reads all of them.",
 nav_method:"Method",nav_work:"Work",nav_pricing:"Pricing",nav_studio:"Studio",nav_portal:"Portal",nav_cta:"Get your report",
 hero_eyebrow:"GET NOTED. — BOSTON, MA",hero_l1:"We make sure",hero_l2:"the AI cites you.",
 hero_sub:"Noted is a Boston studio for AI visibility. For the company, the creator, the public figure. 30 buyer questions. Four engines. 120 verbatim answers. One human reads every one.",
@@ -91,6 +92,7 @@ sc_demo:"DEMO PROFILE · NORTHBEAM LABS",sc_demo2:"computed live in the portal �
 sc_p1:"Mentions",sc_p2:"Position",sc_p3:"Sentiment",sc_p4:"Keywords in top 10"
 },
 pt:{
+doc_title:"NOTED — Estúdio de Visibilidade em IA · Boston",doc_desc:"Garantimos que a IA cite você. 30 perguntas de compra. Quatro engines. 120 respostas verbatim. Um humano lê todas.",
 nav_method:"Método",nav_work:"Trabalho",nav_pricing:"Preços",nav_studio:"Estúdio",nav_portal:"Portal",nav_cta:"Peça seu relatório",
 hero_eyebrow:"FICA CITADO. — BOSTON, MA",hero_l1:"Cuidamos para que",hero_l2:"a IA cite você.",
 hero_sub:"O Noted é um estúdio de Boston para visibilidade em IA. Para a empresa, o criador, o nome público. 30 perguntas de compra. Quatro engines. 120 respostas verbatim. Um humano lê todas.",
@@ -182,6 +184,7 @@ sc_demo:"PERFIL DEMO · NORTHBEAM LABS",sc_demo2:"computado ao vivo no portal ·
 sc_p1:"Menções",sc_p2:"Posição",sc_p3:"Sentimento",sc_p4:"Keywords no top 10"
 },
 es:{
+doc_title:"NOTED — Estudio de Visibilidad en IA · Boston",doc_desc:"Nos encargamos de que la IA te cite. 30 preguntas de compra. Cuatro engines. 120 respuestas textuales. Un humano las lee todas.",
 nav_method:"Método",nav_work:"Trabajo",nav_pricing:"Precios",nav_studio:"Estudio",nav_portal:"Portal",nav_cta:"Pide tu informe",
 hero_eyebrow:"SÉ CITADO. — BOSTON, MA",hero_l1:"Nos encargamos de que",hero_l2:"la IA te cite.",
 hero_sub:"Noted es un estudio de Boston para visibilidad en IA. Para la empresa, el creador, el nombre público. 30 preguntas de compra. Cuatro engines. 120 respuestas verbatim. Un humano las lee todas.",

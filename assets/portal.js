@@ -28,19 +28,26 @@ function toast(msg){
   toastEl.textContent = msg; toastEl.classList.add("on");
   clearTimeout(toastTimer); toastTimer = setTimeout(function(){ toastEl.classList.remove("on"); }, 2600);
 }
+/* injeta percentual via classe .pct-N (a CSP bloqueia inline style — atributo E CSSOM setProperty) */
+function setPct(el, v){
+  var n = Math.max(0, Math.min(100, Math.round(parseFloat(v) || 0)));
+  Array.prototype.slice.call(el.classList).forEach(function(x){ if(/^pct-/.test(x)) el.classList.remove(x); });
+  el.classList.add("pct-" + n);
+}
 function stagger(scope){
   var root = scope || document;
-  /* --v / --i via CSSOM: atributo style="" é bloqueado pela CSP (sem unsafe-inline) */
+  /* barras: data-v → classe .pct-N (CSS define --v/--sp); stagger: .dN (CSS define transition-delay) */
   root.querySelectorAll(".bar[data-v]").forEach(function(b){
-    b.style.setProperty("--v", b.getAttribute("data-v") + "%");
+    setPct(b, b.getAttribute("data-v"));
   });
   var groups = {};
   Array.prototype.forEach.call(root.querySelectorAll(".rv"), function(el){
     el.classList.remove("in");
+    Array.prototype.slice.call(el.classList).forEach(function(x){ if(/^d\d+$/.test(x)) el.classList.remove(x); });
     var p = el.parentElement; if(p) (groups[p] = groups[p] || []).push(el);
   });
   Object.keys(groups).forEach(function(k){
-    groups[k].forEach(function(el, i){ el.style.setProperty("--i", String(Math.min(i, 12))); });
+    groups[k].forEach(function(el, i){ if(i) el.classList.add("d" + Math.min(i, 12)); });
   });
   requestAnimationFrame(function(){
     requestAnimationFrame(function(){
@@ -330,7 +337,7 @@ function updateSweepUI(){
   var pct = s.n ? Math.round((s.i / s.n) * 100) : 0;
   zone.innerHTML = '<div class="sweep-box"><div class="sweep-top"><b>' + esc(t("pulse_sweeping")) + ' ' + s.i + '/' + s.n + '</b><span class="mono sw-ent">' + esc(s.cur) + '</span></div><div class="sweep-bar"><i id="sweepBar"></i></div></div>';
   var bar = $("#sweepBar");
-  if(bar) bar.style.setProperty("--sp", pct + "%");
+  if(bar) setPct(bar, pct);
 }
 
 /* ---------- sparkline ---------- */
@@ -543,7 +550,7 @@ function perfMetaHtml(d){
     chip("LCP", d.lcp || "—") + chip("CLS", d.cls || "—") + chip("TBT", d.tbt || "—") + chip("FCP", d.fcp || "—") +
   '</div>';
   if(d.insights && d.insights.length){
-    html += '<p class="sub" style="margin-top:.6rem">' + d.insights.map(function(i){ return esc(i.label) + (i.saved ? ' (≈' + i.saved + ' ms)' : ''); }).join(" · ") + '</p>';
+    html += '<p class="sub insights">' + d.insights.map(function(i){ return esc(i.label) + (i.saved ? ' (≈' + i.saved + ' ms)' : ''); }).join(" · ") + '</p>';
   }
   return html;
 }
@@ -697,12 +704,12 @@ function gmOpen(title){
   $("#gmTitle").textContent = title;
   $("#gm").classList.add("on");
   $("#gm").setAttribute("aria-hidden", "false");
-  document.body.style.overflow = "hidden";
+  document.body.classList.add("modal-open");
 }
 function gmClose(){
   $("#gm").classList.remove("on");
   $("#gm").setAttribute("aria-hidden", "true");
-  document.body.style.overflow = "";
+  document.body.classList.remove("modal-open");
 }
 $("#gm").addEventListener("click", function(e){
   if(e.target.closest("[data-close]")) gmClose();
@@ -1244,7 +1251,7 @@ function loadStudioFeedback(){
           '<div class="f-body"><a class="f-title" href="javascript:void(0)">' + esc(sum) + '</a>' +
           '<span class="f-dom">' + esc(f.profiles && f.profiles.name ? f.profiles.name : "?") + (s.priority ? ' · ' + esc(t("st_fb_prio")) + ' ' + s.priority : "") + '</span></div>' +
           '<span class="f-tags"><span class="b b-src">' + esc(t("fb_" + (f.category || "other"))) + '</span>' +
-          '<select class="f-status" data-id="' + f.id + '" style="margin-left:8px">' + opts + '</select></span></div>';
+          '<select class="f-status fs-gap" data-id="' + f.id + '">' + opts + '</select></span></div>';
       }).join("");
       Array.prototype.forEach.call(box.querySelectorAll(".f-status"), function(sel){
         sel.addEventListener("change", function(ev){

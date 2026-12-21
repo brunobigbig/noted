@@ -32,6 +32,11 @@ function wireInlineStyles(){
 /* ---------------- i18n ---------------- */
 function applyI18n(){
   document.documentElement.lang = LANG;
+  if(I18N[LANG].doc_title) document.title = I18N[LANG].doc_title;
+  if(I18N[LANG].doc_desc){
+    var md = document.querySelector('meta[name="description"]');
+    if(md) md.setAttribute("content", I18N[LANG].doc_desc);
+  }
   wireInlineStyles();
   document.querySelectorAll("[data-i18n]").forEach(function(el){
     var k = el.getAttribute("data-i18n");

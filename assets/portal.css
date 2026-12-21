@@ -79,10 +79,27 @@ p{margin:0}
 .sk{position:relative;overflow:hidden;background:var(--hover);border-radius:8px}
 .sk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--grid),transparent);transform:translateX(-100%);animation:skm 1.3s infinite}
 @keyframes skm{to{transform:translateX(100%)}}
-/* stagger (reel: um por vez, <400ms) — --i é injetado via CSSOM no runtime (inline style = CSP) */
+/* stagger (reel: um por vez, <400ms) — o delay vem da classe .dN (a CSP bloqueia inline style, inclusive el.style.setProperty) */
 .rv{opacity:0;transform:translateY(14px);transition:opacity .38s var(--ease),transform .38s var(--ease);transition-delay:calc(var(--i,0)*.06s)}
 .rv.in{opacity:1;transform:none}
 /* utilitárias (substituem inline style — CSP sem unsafe-inline) */
+/* stagger por classe: a CSP bloqueia el.style.setProperty, então --i vira classe .dN (N×.06s) */
+.d1{transition-delay:.06s}.d2{transition-delay:.12s}.d3{transition-delay:.18s}.d4{transition-delay:.24s}.d5{transition-delay:.3s}.d6{transition-delay:.36s}.d7{transition-delay:.42s}.d8{transition-delay:.48s}.d9{transition-delay:.54s}.d10{transition-delay:.6s}.d11{transition-delay:.66s}.d12{transition-delay:.72s}
+/* buckets de percentual para as barras (.bar i lê --v; .sweep-bar i lê --sp) — valor vem do data-v/JS via classe */
+.pct-0{--v:0%;--sp:0%}.pct-1{--v:1%;--sp:1%}.pct-2{--v:2%;--sp:2%}.pct-3{--v:3%;--sp:3%}.pct-4{--v:4%;--sp:4%}.pct-5{--v:5%;--sp:5%}.pct-6{--v:6%;--sp:6%}.pct-7{--v:7%;--sp:7%}.pct-8{--v:8%;--sp:8%}.pct-9{--v:9%;--sp:9%}
+.pct-10{--v:10%;--sp:10%}.pct-11{--v:11%;--sp:11%}.pct-12{--v:12%;--sp:12%}.pct-13{--v:13%;--sp:13%}.pct-14{--v:14%;--sp:14%}.pct-15{--v:15%;--sp:15%}.pct-16{--v:16%;--sp:16%}.pct-17{--v:17%;--sp:17%}.pct-18{--v:18%;--sp:18%}.pct-19{--v:19%;--sp:19%}
+.pct-20{--v:20%;--sp:20%}.pct-21{--v:21%;--sp:21%}.pct-22{--v:22%;--sp:22%}.pct-23{--v:23%;--sp:23%}.pct-24{--v:24%;--sp:24%}.pct-25{--v:25%;--sp:25%}.pct-26{--v:26%;--sp:26%}.pct-27{--v:27%;--sp:27%}.pct-28{--v:28%;--sp:28%}.pct-29{--v:29%;--sp:29%}
+.pct-30{--v:30%;--sp:30%}.pct-31{--v:31%;--sp:31%}.pct-32{--v:32%;--sp:32%}.pct-33{--v:33%;--sp:33%}.pct-34{--v:34%;--sp:34%}.pct-35{--v:35%;--sp:35%}.pct-36{--v:36%;--sp:36%}.pct-37{--v:37%;--sp:37%}.pct-38{--v:38%;--sp:38%}.pct-39{--v:39%;--sp:39%}
+.pct-40{--v:40%;--sp:40%}.pct-41{--v:41%;--sp:41%}.pct-42{--v:42%;--sp:42%}.pct-43{--v:43%;--sp:43%}.pct-44{--v:44%;--sp:44%}.pct-45{--v:45%;--sp:45%}.pct-46{--v:46%;--sp:46%}.pct-47{--v:47%;--sp:47%}.pct-48{--v:48%;--sp:48%}.pct-49{--v:49%;--sp:49%}
+.pct-50{--v:50%;--sp:50%}.pct-51{--v:51%;--sp:51%}.pct-52{--v:52%;--sp:52%}.pct-53{--v:53%;--sp:53%}.pct-54{--v:54%;--sp:54%}.pct-55{--v:55%;--sp:55%}.pct-56{--v:56%;--sp:56%}.pct-57{--v:57%;--sp:57%}.pct-58{--v:58%;--sp:58%}.pct-59{--v:59%;--sp:59%}
+.pct-60{--v:60%;--sp:60%}.pct-61{--v:61%;--sp:61%}.pct-62{--v:62%;--sp:62%}.pct-63{--v:63%;--sp:63%}.pct-64{--v:64%;--sp:64%}.pct-65{--v:65%;--sp:65%}.pct-66{--v:66%;--sp:66%}.pct-67{--v:67%;--sp:67%}.pct-68{--v:68%;--sp:68%}.pct-69{--v:69%;--sp:69%}
+.pct-70{--v:70%;--sp:70%}.pct-71{--v:71%;--sp:71%}.pct-72{--v:72%;--sp:72%}.pct-73{--v:73%;--sp:73%}.pct-74{--v:74%;--sp:74%}.pct-75{--v:75%;--sp:75%}.pct-76{--v:76%;--sp:76%}.pct-77{--v:77%;--sp:77%}.pct-78{--v:78%;--sp:78%}.pct-79{--v:79%;--sp:79%}
+.pct-80{--v:80%;--sp:80%}.pct-81{--v:81%;--sp:81%}.pct-82{--v:82%;--sp:82%}.pct-83{--v:83%;--sp:83%}.pct-84{--v:84%;--sp:84%}.pct-85{--v:85%;--sp:85%}.pct-86{--v:86%;--sp:86%}.pct-87{--v:87%;--sp:87%}.pct-88{--v:88%;--sp:88%}.pct-89{--v:89%;--sp:89%}
+.pct-90{--v:90%;--sp:90%}.pct-91{--v:91%;--sp:91%}.pct-92{--v:92%;--sp:92%}.pct-93{--v:93%;--sp:93%}.pct-94{--v:94%;--sp:94%}.pct-95{--v:95%;--sp:95%}.pct-96{--v:96%;--sp:96%}.pct-97{--v:97%;--sp:97%}.pct-98{--v:98%;--sp:98%}.pct-99{--v:99%;--sp:99%}.pct-100{--v:100%;--sp:100%}
+/* lock de scroll do modal via classe (body.style é bloqueado pela CSP) */
+body.modal-open{overflow:hidden}
+.insights{margin-top:.6rem}
+.fs-gap{margin-left:8px}
 .mt-md{margin-top:1.25rem}
 .flex-grow{flex:1;min-width:16rem}
 .card-sm{padding:1.25rem 1.4rem}
