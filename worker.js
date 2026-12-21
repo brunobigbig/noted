@@ -183,7 +183,8 @@ if (u.pathname === "/_ai" && request.method === "POST") {
     for (const arr of cands) for (const c of arr) {
       if (c && typeof c.text === "string" && c.text.trim()) text = c.text;
     }
-    return new Response(JSON.stringify({ ok: !!text, text, model }), { headers: { "content-type": "application/json" } });
+    /* dbg (temp, removido no fix final): texto vazio → devolve o shape bruto truncado */
+    return new Response(JSON.stringify(text ? { ok: true, text, model } : { ok: false, model, dbg: JSON.stringify(res).slice(0, 500) }), { headers: { "content-type": "application/json" } });
   } catch (e) {
     return new Response(JSON.stringify({ error: String((e && e.message) || e) }), { status: 502, headers: { "content-type": "application/json" } });
   }

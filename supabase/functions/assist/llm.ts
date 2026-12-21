@@ -83,7 +83,7 @@ export async function ask(opts: {
     if (r.status === 200) {
       const j = await r.json().catch(() => null);
       if (j && j.text) return { text: String(j.text).trim(), provider: "workers-ai" };
-      errors.push("workers-ai: empty");
+      errors.push("workers-ai: empty " + JSON.stringify(j).slice(0, 400));
     } else {
       const eb = await r.text().catch(() => "");
       errors.push("workers-ai: " + r.status + " " + eb.slice(0, 200));
