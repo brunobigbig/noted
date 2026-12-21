@@ -456,10 +456,14 @@ function renderOverview(m){
 /* B8: relatório diário da IA (1 por perfil por dia, gerado pelo cron 08:00 BRT
    a partir dos dados já guardados — RLS: dono/admin lê o próprio) */
 function fillDaily(){
-  var box = $("#dailyCard"); if(!box) return;
   var pid = state.profile && state.profile.id; if(!pid) return;
   sb.from("daily_reports").select("text,report_date,provider")
     .eq("profile_id", pid).order("report_date", { ascending: false }).limit(1).then(function(r){
+    /* re-query na resolução: os m.innerHTML += posteriores em renderReport
+       re-parseiam o #main e recriam o card — a ref capturada aqui morre.
+       Guard de perfil: se o usuário trocou de perfil antes de resolver, ignora. */
+    if(!(state.profile && state.profile.id === pid)) return;
+    var box = $("#dailyCard"); if(!box) return;
     var row = (r.data && r.data[0]) || null;
     if(!row){
       box.innerHTML = '<p class="eyebrow">' + esc(t("daily_title")) + '</p><p class="sub">' + esc(t("daily_none")) + '</p>';
@@ -474,8 +478,11 @@ function fillDaily(){
     }).join("");
     box.innerHTML = '<p class="eyebrow">' + esc(t("daily_title")) + ' · ' + esc(fmtDate(row.report_date)) + '</p>' +
       html +
-      '<p class="sub" style="margin-top:.6rem">' + esc(t("daily_by")) + (row.provider ? ' · ' + esc(row.provider) : '') + '</p>';
-  }).catch(function(){ box.style.display = "none"; });
+      '<p class="sub daily-by">' + esc(t("daily_by")) + (row.provider ? ' · ' + esc(row.provider) : '') + '</p>';
+  }).catch(function(){
+    if(!(state.profile && state.profile.id === pid)) return;
+    var box = $("#dailyCard"); if(box) box.innerHTML = "";
+  });
 }
 function renderReport(m){
   setCrumb(t("rep_title"));

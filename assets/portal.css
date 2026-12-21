@@ -51,6 +51,7 @@ p{margin:0}
 .btn-sm{padding:.45em .9em;font-size:.8125rem;border-radius:.5rem}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1.6rem}
 .card + .card{margin-top:1.25rem}
+.daily-by{margin-top:.6rem}
 .b{display:inline-block;font:500 .66rem var(--fm);letter-spacing:.1em;text-transform:uppercase;padding:.3em .75em;border-radius:999px;border:1px solid var(--line-2);color:var(--g2);white-space:nowrap}
 .b-ok{background:color-mix(in srgb,var(--ok) 12%,transparent);border-color:color-mix(in srgb,var(--ok) 45%,transparent);color:var(--ok)}
 .b-lime{background:var(--hl-soft);border-color:color-mix(in srgb,var(--hl) 50%,transparent);color:var(--hl)}
