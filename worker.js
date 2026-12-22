@@ -64,8 +64,8 @@ function renderPub(c, u) {
     '<meta property="og:title" content="' + esc(title) + '">\n<meta property="og:description" content="' + esc(c.meta_desc || "") + '">\n' +
     '<meta property="og:url" content="' + url + '">\n<meta property="og:image" content="' + u.origin + '/og.png">\n' +
     '<meta name="twitter:card" content="summary_large_image">\n' +
-    '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 64 64\'%3E%3Crect width=\'64\' height=\'64\' rx=\'14\' fill=\'%23F5F2EB\'/%3E%3Ctext x=\'12\' y=\'47\' font-family=\'Georgia,serif\' font-size=\'42\' font-weight=\'600\' fill=\'%23221D16\'%3En%3C/text%3E%3Ccircle cx=\'50\' cy=\'43\' r=\'5.5\' fill=\'%23C64014\'/%3E%3C/svg%3E">\n' +
-    '<meta name="theme-color" content="#F5F2EB">\n' +
+    '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 64 64\'%3E%3Crect width=\'64\' height=\'64\' rx=\'14\' fill=\'%23F9F7F3\'/%3E%3Ctext x=\'12\' y=\'47\' font-family=\'Georgia,serif\' font-size=\'42\' font-weight=\'600\' fill=\'%23261E21\'%3En%3C/text%3E%3Ccircle cx=\'50\' cy=\'43\' r=\'5.5\' fill=\'%238E2740\'/%3E%3C/svg%3E">\n' +
+    '<meta name="theme-color" content="#F9F7F3">\n' +
     '<link rel="preconnect" href="https://fonts.googleapis.com">\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n' +
     '<link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400&family=Montserrat:wght@700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">\n' +
     '<link rel="stylesheet" href="/assets/pub.css">\n' +

@@ -13,7 +13,7 @@
     root.setAttribute("data-theme", t);
     if(save){ try { localStorage.setItem(K, t); } catch(e){} }
     var m = document.querySelector('meta[name="theme-color"]');
-    if(m) m.setAttribute("content", t === "dark" ? "#141210" : "#F5F2EB");
+    if(m) m.setAttribute("content", t === "dark" ? "#120B0D" : "#F9F7F3");
   }
   apply(stored() || sys(), false);
   Array.prototype.forEach.call(document.querySelectorAll("[data-theme-toggle]"), function(b){

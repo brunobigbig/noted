@@ -1,25 +1,25 @@
 /* ============================================================
-   NOTED — vitrine 2.0 (linguagem mont-fort)
-   tinta & papel quentes · acento vermilion · dark + light · grid 24col/1920 · hairlines · zero gradient
+   NOTED — vitrine 2.0 (linguagem bordô)
+   papel quase-branco + tinta carvão + acento bordô (light) · preto-vinho + bordô-rosa (dark) · grid 24col/1920 · hairlines · zero gradient
    ============================================================ */
 :root{
   color-scheme: light dark;
-  --bg:light-dark(#F5F2EB,#141210); --bg-soft:light-dark(#ECE8DE,#1B1815);
-  --brand:light-dark(#221D16,#EDE8DE); --brand-deep:light-dark(#14110D,#F5F1E8);
-  --steel:light-dark(#8A8273,#9A9284); --steel-2:light-dark(#A79F90,#8A8273);
-  --accent:light-dark(#C64014,#FF5A26); --accent-ink:light-dark(#FFF6EE,#17110C);
-  --ink:light-dark(#2B261E,#EDE8DE); --ink-soft:light-dark(#5D5648,#AFA795);
-  --hair:light-dark(rgba(34,29,22,.16),rgba(237,232,222,.16)); --hair-2:light-dark(rgba(34,29,22,.34),rgba(237,232,222,.34));
-  --hd-bg:light-dark(rgba(245,242,235,.94),rgba(20,18,16,.9));
-  --chapter:light-dark(#171310,#1C1915); --chapter-ink:light-dark(#F0EBE1,#F0EBE1);
-  --chapter-mut:light-dark(#A79F90,#9A9284); --chapter-line:light-dark(rgba(240,235,225,.22),rgba(240,235,225,.2));
-  --cap-bg:light-dark(rgba(23,19,16,.85),rgba(15,13,11,.85));
+  --bg:light-dark(#F9F7F3,#120B0D); --bg-soft:light-dark(#F1EDE6,#170F12);
+  --brand:light-dark(#261E21,#EFE6E4); --brand-deep:light-dark(#1B1417,#F6EEEC);
+  --steel:light-dark(#8D8083,#A28C90); --steel-2:light-dark(#A99CA0,#8C7478);
+  --accent:light-dark(#8E2740,#D6536E); --accent-ink:light-dark(#FBF0F3,#1C090E);
+  --ink:light-dark(#261E21,#EFE6E4); --ink-soft:light-dark(#665A5E,#B9A6A9);
+  --hair:light-dark(rgba(38,30,33,.15),rgba(239,230,228,.16)); --hair-2:light-dark(rgba(38,30,33,.32),rgba(239,230,228,.34));
+  --hd-bg:light-dark(rgba(249,247,243,.94),rgba(18,11,13,.9));
+  --chapter:light-dark(#2A0D14,#160A0E); --chapter-ink:light-dark(#F5EDEA,#EFE6E4);
+  --chapter-mut:light-dark(#B9A3A8,#A28C90); --chapter-line:light-dark(rgba(245,237,234,.22),rgba(239,230,228,.2));
+  --cap-bg:light-dark(rgba(28,10,15,.85),rgba(13,6,8,.85));
   --fd:'Montserrat',sans-serif; --fb:'Josefin Sans',sans-serif; --fm:'JetBrains Mono',ui-monospace,monospace;
   --maxw:1920px; --gut:32px;
   --ease:cubic-bezier(.22,.61,.21,1);
 }
-:root[data-theme="light"]{--bg:#F5F2EB;--bg-soft:#ECE8DE;--brand:#221D16;--brand-deep:#14110D;--steel:#8A8273;--steel-2:#A79F90;--accent:#C64014;--accent-ink:#FFF6EE;--ink:#2B261E;--ink-soft:#5D5648;--hair:rgba(34,29,22,.16);--hair-2:rgba(34,29,22,.34);--hd-bg:rgba(245,242,235,.94);--chapter:#171310;--chapter-ink:#F0EBE1;--chapter-mut:#A79F90;--chapter-line:rgba(240,235,225,.22);--cap-bg:rgba(23,19,16,.85)}
-:root[data-theme="dark"]{--bg:#141210;--bg-soft:#1B1815;--brand:#EDE8DE;--brand-deep:#F5F1E8;--steel:#9A9284;--steel-2:#8A8273;--accent:#FF5A26;--accent-ink:#17110C;--ink:#EDE8DE;--ink-soft:#AFA795;--hair:rgba(237,232,222,.16);--hair-2:rgba(237,232,222,.34);--hd-bg:rgba(20,18,16,.9);--chapter:#1C1915;--chapter-ink:#F0EBE1;--chapter-mut:#9A9284;--chapter-line:rgba(240,235,225,.2);--cap-bg:rgba(15,13,11,.85)}
+:root[data-theme="light"]{--bg:#F9F7F3;--bg-soft:#F1EDE6;--brand:#261E21;--brand-deep:#1B1417;--steel:#8D8083;--steel-2:#A99CA0;--accent:#8E2740;--accent-ink:#FBF0F3;--ink:#261E21;--ink-soft:#665A5E;--hair:rgba(38,30,33,.15);--hair-2:rgba(38,30,33,.32);--hd-bg:rgba(249,247,243,.94);--chapter:#2A0D14;--chapter-ink:#F5EDEA;--chapter-mut:#B9A3A8;--chapter-line:rgba(245,237,234,.22);--cap-bg:rgba(28,10,15,.85)}
+:root[data-theme="dark"]{--bg:#120B0D;--bg-soft:#170F12;--brand:#EFE6E4;--brand-deep:#F6EEEC;--steel:#A28C90;--steel-2:#8C7478;--accent:#D6536E;--accent-ink:#1C090E;--ink:#EFE6E4;--ink-soft:#B9A6A9;--hair:rgba(239,230,228,.16);--hair-2:rgba(239,230,228,.34);--hd-bg:rgba(18,11,13,.9);--chapter:#160A0E;--chapter-ink:#EFE6E4;--chapter-mut:#A28C90;--chapter-line:rgba(239,230,228,.2);--cap-bg:rgba(13,6,8,.85)}
 
 *,*::before,*::after{box-sizing:border-box}
 html{scroll-behavior:smooth}

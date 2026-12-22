@@ -1,15 +1,15 @@
-/* NOTED — pub (página pública da peça) · tinta & papel quentes · dark + light */
+/* NOTED — pub (página pública da peça) · bordô + papel · dark + light */
 :root{
   color-scheme: light dark;
-  --bg:light-dark(#F5F2EB,#141210); --bg-soft:light-dark(#ECE8DE,#1B1815);
-  --brand:light-dark(#221D16,#EDE8DE); --steel:light-dark(#8A8273,#9A9284); --accent:light-dark(#C64014,#FF5A26);
-  --ink:light-dark(#2B261E,#EDE8DE); --ink-soft:light-dark(#5D5648,#AFA795);
-  --hair:light-dark(rgba(34,29,22,.16),rgba(237,232,222,.16)); --hair-2:light-dark(rgba(34,29,22,.34),rgba(237,232,222,.34));
+  --bg:light-dark(#F9F7F3,#120B0D); --bg-soft:light-dark(#F1EDE6,#170F12);
+  --brand:light-dark(#261E21,#EFE6E4); --steel:light-dark(#8D8083,#A28C90); --accent:light-dark(#8E2740,#D6536E);
+  --ink:light-dark(#261E21,#EFE6E4); --ink-soft:light-dark(#665A5E,#B9A6A9);
+  --hair:light-dark(rgba(38,30,33,.15),rgba(239,230,228,.16)); --hair-2:light-dark(rgba(38,30,33,.32),rgba(239,230,228,.34));
   --fd:'Montserrat',sans-serif; --fb:'Josefin Sans',sans-serif; --fm:'JetBrains Mono',ui-monospace,monospace;
   --ease:cubic-bezier(.22,.61,.21,1);
 }
-:root[data-theme="light"]{--bg:#F5F2EB;--bg-soft:#ECE8DE;--brand:#221D16;--steel:#8A8273;--accent:#C64014;--ink:#2B261E;--ink-soft:#5D5648;--hair:rgba(34,29,22,.16);--hair-2:rgba(34,29,22,.34)}
-:root[data-theme="dark"]{--bg:#141210;--bg-soft:#1B1815;--brand:#EDE8DE;--steel:#9A9284;--accent:#FF5A26;--ink:#EDE8DE;--ink-soft:#AFA795;--hair:rgba(237,232,222,.16);--hair-2:rgba(237,232,222,.34)}
+:root[data-theme="light"]{--bg:#F9F7F3;--bg-soft:#F1EDE6;--brand:#261E21;--steel:#8D8083;--accent:#8E2740;--ink:#261E21;--ink-soft:#665A5E;--hair:rgba(38,30,33,.15);--hair-2:rgba(38,30,33,.32)}
+:root[data-theme="dark"]{--bg:#120B0D;--bg-soft:#170F12;--brand:#EFE6E4;--steel:#A28C90;--accent:#D6536E;--ink:#EFE6E4;--ink-soft:#B9A6A9;--hair:rgba(239,230,228,.16);--hair-2:rgba(239,230,228,.34)}
 
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:300 1.0625rem/1.8 var(--fb);letter-spacing:.02em;-webkit-font-smoothing:antialiased;text-wrap:pretty}
